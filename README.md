@@ -14,16 +14,18 @@
 </p>
 
 <p align="center">
-  <video
-    src="docs/assets/example_introduce_me.mp4"
-    controls
-    playsinline
-    preload="metadata"
-    width="300"
-    title="Introduce Me example app tour"
-  >
-    <a href="docs/assets/example_introduce_me.mp4">Watch the example app demo</a>
-  </video>
+  <a href="https://github.com/anonimeact/introduce-me/blob/main/doc/assets/example_introduce_me.mp4" title="Play full demo (~1 min)">
+    <img
+      src="doc/assets/example_introduce_me_preview.gif"
+      alt="Introduce Me example app demo — click to play full video"
+      width="300"
+    />
+  </a>
+</p>
+<p align="center">
+  <a href="https://github.com/anonimeact/introduce-me/blob/main/doc/assets/example_introduce_me.mp4"><strong>▶ Play full demo</strong></a>
+  &nbsp;·&nbsp;
+  <a href="doc/assets/example_introduce_me.mp4">Download MP4</a>
 </p>
 
 ---
