@@ -1,0 +1,17 @@
+# README demo media (hosted on GitHub; not used on pub.dev)
+doc/assets/
+
+# Example native runners — keep example/lib for pub.dev discovery; run full demo from git
+example/android/
+example/ios/
+example/linux/
+example/macos/
+example/windows/
+example/web/
+
+# Generated / local tooling
+**/.dart_tool/
+**/build/
+**/.idea/
+**/.vscode/
+.DS_Store

@@ -1,7 +1,7 @@
 name: introduceme
 description: >-
   Introduce Me — a flexible, lightweight Flutter showcase and onboarding package with a smart tour engine and lean rendering core.
-version: 1.1.0
+version: 1.0.0
 license: MIT
 homepage: https://github.com/anonimeact/introduce-me.git
 repository: https://github.com/anonimeact/introduce-me.git

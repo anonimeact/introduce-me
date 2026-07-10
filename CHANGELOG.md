@@ -1,14 +1,3 @@
-## 1.1.0
-
-* **Accessibility:** `enableSemantics` on scope and per step (default `true`) — screen-reader labels on overlay hit areas and default tooltips.
-* **Resilience:** `skipIfTargetNotPresent` + `missingTargetTimeout` — auto-skip steps whose target never becomes visible; fires `TourAnalytics.onStepSkipped`.
-* **Auto-scroll toggle:** `enableAutoScroll` on scope and per step (default `true`). When `false`, the tour waits for manual scroll; `scrollAlignment` only applies when auto-scroll runs.
-* **Dismiss reasons:** `onDismiss(tourId, TourDismissReason)` on scope — `skipped`, `barrierTap`, `disabledScope`, `programmatic` (not fired on normal tour completion).
-* **Tooltip actions:** per-button `backgroundColor`, `textColor`, `textStyle`, `borderRadius`, `padding`, `hideWhen` predicate, and `TooltipActionPosition` (`inside` / `outside`).
-* **Look presets:** `ShowcaseLook` (`material`, `ios`, `glass`, `neumorphism`, `retro`, `neoBrutalism`) via `IntroduceMeTheme.look` and per-step `look` — styles tooltip, buttons, and target highlight ring (not barrier/blur).
-* Example app: new demo steps, Settings look dropdown, resilience tour, `onDismiss` SnackBar.
-* Tests: widget tests for all new features in `test/features_priority_test.dart`.
-
 ## 1.0.0
 
 * Initial release.
@@ -21,3 +10,11 @@
 * Overlay blur (`blurValue`), glass tooltip, floating action widget, and scroll loading widget.
 * Persistence (`TourStorage`, `SharedPrefsTourStorage`, `MemoryTourStorage`) and analytics hooks.
 * Lean rendering: single `OverlayPortal`, throttled/coalesced position tracking, performance-safe defaults.
+* **Accessibility:** `enableSemantics` on scope and per step (default `true`) — screen-reader labels on overlay hit areas and default tooltips.
+* **Resilience:** `skipIfTargetNotPresent` + `missingTargetTimeout` — auto-skip steps whose target never becomes visible; fires `TourAnalytics.onStepSkipped`.
+* **Auto-scroll toggle:** `enableAutoScroll` on scope and per step (default `true`). When `false`, the tour waits for manual scroll; `scrollAlignment` only applies when auto-scroll runs.
+* **Dismiss reasons:** `onDismiss(tourId, TourDismissReason)` on scope — `skipped`, `barrierTap`, `disabledScope`, `programmatic` (not fired on normal tour completion).
+* **Tooltip actions:** per-button `backgroundColor`, `textColor`, `textStyle`, `borderRadius`, `padding`, `hideWhen` predicate, and `TooltipActionPosition` (`inside` / `outside`).
+* **Look presets:** `ShowcaseLook` (`material`, `ios`, `glass`, `neumorphism`, `retro`, `neoBrutalism`) via `IntroduceMeTheme.look` and per-step `look` — styles tooltip, buttons, and target highlight ring (not barrier/blur).
+* Example app: demo steps, Settings look dropdown, resilience tour, `onDismiss` SnackBar.
+* Tests: widget tests in `test/features_priority_test.dart`.
