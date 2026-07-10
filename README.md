@@ -14,18 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anonimeact/introduce-me/blob/main/doc/assets/example_introduce_me.mp4" title="Play full demo (~1 min)">
-    <img
-      src="doc/assets/example_introduce_me_preview.gif"
-      alt="Introduce Me example app demo — click to play full video"
-      width="300"
-    />
-  </a>
-</p>
-<p align="center">
-  <a href="https://github.com/anonimeact/introduce-me/blob/main/doc/assets/example_introduce_me.mp4"><strong>▶ Play full demo</strong></a>
-  &nbsp;·&nbsp;
-  <a href="doc/assets/example_introduce_me.mp4">Download MP4</a>
+  <img
+    src="doc/assets/example_introduce_me.gif"
+    alt="Introduce Me example app demo"
+    width="300"
+  />
 </p>
 
 ---
@@ -992,7 +985,7 @@ cd example
 flutter run
 ```
 
-The example is a full onboarding tour with **22 ordered steps** (`tourId: 'onboarding'`) that demonstrates every major feature. See the [demo video](#introduce-me) at the top of this README for a full walkthrough.
+The example is a full onboarding tour with **22 ordered steps** (`tourId: 'onboarding'`) that demonstrates every major feature. See the [demo](#introduce-me) at the top of this README for a full walkthrough.
 
 ### Tour step map
 
