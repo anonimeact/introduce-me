@@ -1,4 +1,9 @@
-![Introduce Me Banner](doc/assets/introduceme_banner.png)
+<p align="center">
+  <img
+    src="https://raw.githubusercontent.com/anonimeact/introduce-me/main/doc/assets/introduceme_banner.png"
+    alt="Introduce Me banner"
+  />
+</p>
 
 # Introduce Me
 

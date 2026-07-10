@@ -1,5 +1,7 @@
 # README demo media (hosted on GitHub; not used on pub.dev)
 doc/assets/
+example/doc/
+**/introduceme_banner.png
 
 # Example native runners — keep example/lib for pub.dev discovery; run full demo from git
 example/android/
