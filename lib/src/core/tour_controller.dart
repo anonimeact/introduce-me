@@ -38,6 +38,37 @@ enum TourDismissReason {
   programmatic,
 }
 
+/// Called every time the tour is about to advance to the next step, so app
+/// code can redirect the tour based on custom (e.g. business/user-state)
+/// logic instead of the default in-order flow.
+///
+/// [currentStep] is the step being left (`null` when the tour is about to
+/// present its very first step), [currentIndex] is its index within
+/// [steps] (`-1` for the first step), and [steps] is the full, current list
+/// of resolved steps for the active tour.
+///
+/// Return the zero-based index (within [steps]) of the step the tour
+/// should jump to next. Return `null` to fall back to the normal, in-order
+/// flow. Returning an index that is negative or `>= steps.length` ends the
+/// tour, same as running out of steps normally.
+///
+/// Example:
+/// ```dart
+/// onDetermineNextStep: (currentStep, currentIndex, steps) {
+///   // If the user is a guest, skip straight to the "sign up" step
+///   // instead of showing the "manage account" step next.
+///   if (currentStep?.config.id == 'step_profile' && !userIsLoggedIn) {
+///     return steps.indexWhere((s) => s.config.id == 'step_sign_up');
+///   }
+///   return null; // otherwise, run normally.
+/// },
+/// ```
+typedef OnDetermineNextStep = FutureOr<int?> Function(
+  ShowcaseRegistration? currentStep,
+  int currentIndex,
+  List<ShowcaseRegistration> steps,
+);
+
 /// Central tour state — isolated from the main widget tree rebuilds.
 class TourController extends ChangeNotifier {
   /// Creates a controller bound to [registry].
@@ -47,6 +78,7 @@ class TourController extends ChangeNotifier {
     this.analytics,
     this.onFinish,
     this.onDismiss,
+    this.onDetermineNextStep,
     this.autoPlayDelay = Duration.zero,
     this.routeSettleDelay = const Duration(milliseconds: 300),
     this.missingTargetTimeout = const Duration(milliseconds: 640),
@@ -61,6 +93,10 @@ class TourController extends ChangeNotifier {
   final TourAnalytics? analytics;
   final VoidCallback? onFinish;
   final void Function(String tourId, TourDismissReason reason)? onDismiss;
+
+  /// App-supplied branching logic consulted before every automatic advance.
+  /// See [OnDetermineNextStep].
+  OnDetermineNextStep? onDetermineNextStep;
   Duration autoPlayDelay;
 
   /// Extra pause after a route push/pop animation before presenting a
@@ -372,9 +408,9 @@ class TourController extends ChangeNotifier {
   }
 
   Future<void> _advance({bool skipped = false}) async {
-    final previousOrder = _currentIndex >= 0 && _currentIndex < _steps.length
-        ? _steps[_currentIndex].config.order ?? 0
-        : -1;
+    final previousStep = _currentIndex >= 0 && _currentIndex < _steps.length
+        ? _steps[_currentIndex]
+        : null;
 
     await _deactivateCurrent(skipped: skipped);
 
@@ -382,14 +418,42 @@ class TourController extends ChangeNotifier {
       _steps = registry.uniqueStepsForTour(activeTourId!);
     }
 
-    final nextIndex = _resolveNextStepIndex(previousOrder);
-    if (nextIndex < 0) {
+    await _goToResolvedNextStep(previousStep);
+  }
+
+  /// Resolves and presents the next step after [previousStep], consulting
+  /// [onDetermineNextStep] (if set) before falling back to the normal
+  /// in-order flow. Ends the tour when no valid next step is found.
+  Future<void> _goToResolvedNextStep(
+    ShowcaseRegistration? previousStep,
+  ) async {
+    final previousOrder = previousStep?.config.order ?? -1;
+    final overrideIndex = await _resolveOverrideNextIndex(previousStep);
+    final nextIndex = overrideIndex ?? _resolveNextStepIndex(previousOrder);
+
+    if (nextIndex < 0 || nextIndex >= _steps.length) {
       await completeTour();
       return;
     }
 
     _currentIndex = nextIndex;
     await _presentStep(_steps[nextIndex]);
+  }
+
+  /// Asks [onDetermineNextStep] where the tour should go next, if a callback
+  /// is set. Returns `null` when there is no callback or it defers to the
+  /// normal in-order flow.
+  Future<int?> _resolveOverrideNextIndex(
+    ShowcaseRegistration? previousStep,
+  ) async {
+    final callback = onDetermineNextStep;
+    if (callback == null) return null;
+
+    final currentIndex = previousStep == null
+        ? -1
+        : _steps.indexWhere((s) => s.effectiveId == previousStep.effectiveId);
+
+    return callback(previousStep, currentIndex, List.unmodifiable(_steps));
   }
 
   /// Next step by [order], not list index — cross-screen targets may register
@@ -538,21 +602,13 @@ class TourController extends ChangeNotifier {
       analytics?.onStepSkipped?.call(tourId, registration.effectiveId);
     }
 
-    final previousOrder = registration.config.order ?? 0;
     await _deactivateCurrent(skipped: true);
 
     if (activeTourId != null) {
       _steps = registry.uniqueStepsForTour(activeTourId!);
     }
 
-    final nextIndex = _resolveNextStepIndex(previousOrder);
-    if (nextIndex < 0) {
-      await completeTour();
-      return;
-    }
-
-    _currentIndex = nextIndex;
-    await _presentStep(_steps[nextIndex]);
+    await _goToResolvedNextStep(registration);
   }
 
   /// Scrolls the target into a good viewport position, then activates the step.

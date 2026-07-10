@@ -1,3 +1,9 @@
+## 1.0.1
+
+* **Branching tours:** `onDetermineNextStep(currentStep, currentIndex, steps)` on `TourController` / `IntroduceMeScopeWidget` (and `IntroduceMeScopeHandle`) — consulted before every automatic advance so app code can redirect the tour to a different step based on custom logic (e.g. "if user has no account, jump to the sign-up step; otherwise run normally"). Return a step index to jump to, or `null` to keep the default in-order flow.
+* Example app: fix the "Branching demo" section being inserted above the cross-screen `settings-toggle` step on the Settings screen, which pushed it past the `ListView`'s initial build window and made the onboarding tour skip it after tapping the Settings icon. It now sits after the onboarding controls instead.
+* Example app: fix "Start branching demo tour" appearing to do nothing — await `dismiss()` before `start()`, reset `skipIfTargetNotPresent` left over from the resilience demo, move the start button next to the `branch-start` anchor, and scroll that target into view before the tour begins.
+
 ## 1.0.0
 
 * Initial release.

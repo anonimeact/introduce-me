@@ -13,7 +13,42 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final GlobalKey _builderHintKey = GlobalKey();
+  final GlobalKey _branchStartKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
   bool _showConditionalWidget = false;
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _startBranchingDemo() async {
+    final scope = IntroduceMeScope.getNamed('main');
+    if (scope == null) return;
+
+    await scope.dismiss();
+    // Resilience demo sets this on the shared controller — reset so
+    // branching targets are not silently auto-skipped.
+    scope.controller.skipIfTargetNotPresent = false;
+
+    final branchContext = _branchStartKey.currentContext;
+    if (branchContext != null && branchContext.mounted) {
+      await Scrollable.ensureVisible(
+        branchContext,
+        alignment: 0.05,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeInOut,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+    }
+
+    await scope.start(
+      'branching-demo',
+      skipPersistenceCheck: true,
+      force: true,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -25,6 +60,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         return Scaffold(
           appBar: AppBar(title: const Text('Settings')),
           body: ListView(
+            controller: _scrollController,
             padding: const EdgeInsets.all(16),
             children: [
               _sectionTitle(context, 'Theme'),
@@ -229,6 +265,87 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 title: const Text('Dismiss tour'),
                 leading: const Icon(Icons.close),
                 onTap: () => IntroduceMeScope.getNamed('main')?.dismiss(),
+              ),
+              const Divider(height: 32),
+              // Kept below the cross-screen `settings-toggle` step (not
+              // above it) — inserting more content earlier in this list
+              // pushes `settings-toggle` further down, past the initial
+              // viewport. `ListView`'s sliver then only builds nearby
+              // children, so the target may not register in time for the
+              // onboarding tour's cross-screen advance and gets skipped.
+              _sectionTitle(context, 'Branching demo (onDetermineNextStep)'),
+              KeyedSubtree(
+                key: _branchStartKey,
+                child: Showcase.auto(
+                  id: 'branch-start',
+                  tourId: 'branching-demo',
+                  order: 0,
+                  title: 'Branching start',
+                  description:
+                      'onDetermineNextStep picks Guest or Member below based '
+                      'on the toggle — no manual step-skipping needed.',
+                  child: const ListTile(
+                    leading: Icon(Icons.call_split),
+                    title: Text('Branch tour anchor'),
+                  ),
+                ),
+              ),
+              ListTile(
+                title: const Text('Start branching demo tour'),
+                leading: const Icon(Icons.call_split),
+                onTap: _startBranchingDemo,
+              ),
+              ValueListenableBuilder<bool>(
+                valueListenable: exampleUserIsMember,
+                builder: (context, isMember, _) {
+                  return SwitchListTile(
+                    secondary: const Icon(Icons.badge_outlined),
+                    title: const Text('Simulate logged-in member'),
+                    subtitle: const Text(
+                      'Toggle before starting — changes which branch runs',
+                    ),
+                    value: isMember,
+                    onChanged: (v) => exampleUserIsMember.value = v,
+                  );
+                },
+              ),
+              Showcase.auto(
+                id: 'branch-guest',
+                tourId: 'branching-demo',
+                order: 1,
+                title: 'Guest path',
+                description:
+                    'Only reached when not a member — onDetermineNextStep '
+                    'then jumps straight to "Branch finish", skipping '
+                    'the Member step.',
+                child: const ListTile(
+                  leading: Icon(Icons.person_outline),
+                  title: Text('Guest tip'),
+                ),
+              ),
+              Showcase.auto(
+                id: 'branch-member',
+                tourId: 'branching-demo',
+                order: 2,
+                title: 'Member path',
+                description:
+                    'Only reached for members — onDetermineNextStep jumps '
+                    'here instead of the Guest step.',
+                child: const ListTile(
+                  leading: Icon(Icons.workspace_premium_outlined),
+                  title: Text('Member tip'),
+                ),
+              ),
+              Showcase.auto(
+                id: 'branch-final',
+                tourId: 'branching-demo',
+                order: 3,
+                title: 'Branch finish',
+                description: 'Both the Guest and Member paths converge here.',
+                child: const ListTile(
+                  leading: Icon(Icons.flag_outlined),
+                  title: Text('Branch finish'),
+                ),
               ),
               const Divider(height: 32),
               _notesSection(context),

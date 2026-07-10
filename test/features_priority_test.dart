@@ -10,6 +10,7 @@ Widget _tourScaffold({
   Duration missingTargetTimeout = const Duration(milliseconds: 48),
   bool enableAutoScroll = true,
   TourAnalytics? analytics,
+  OnDetermineNextStep? onDetermineNextStep,
 }) {
   return MaterialApp(
     home: IntroduceMeScopeWidget(
@@ -20,6 +21,7 @@ Widget _tourScaffold({
       missingTargetTimeout: missingTargetTimeout,
       enableAutoScroll: enableAutoScroll,
       analytics: analytics,
+      onDetermineNextStep: onDetermineNextStep,
       child: Builder(
         builder: (context) {
           return Scaffold(
@@ -465,6 +467,176 @@ void main() {
         ),
         isTrue,
       );
+    });
+  });
+
+  group('onDetermineNextStep', () {
+    testWidgets('jumps to the returned step index, skipping the middle step',
+        (tester) async {
+      late IntroduceMeScopeHandle handle;
+
+      await tester.pumpWidget(
+        _tourScaffold(
+          onDetermineNextStep: (currentStep, currentIndex, steps) {
+            if (currentStep?.config.id == 'start') {
+              return steps.indexWhere((s) => s.config.id == 'finish');
+            }
+            return null;
+          },
+          body: (context) {
+            handle = IntroduceMeScope.of(context);
+            return Column(
+              children: [
+                Showcase.auto(
+                  id: 'start',
+                  tourId: 't',
+                  order: 1,
+                  title: 'Start',
+                  tooltipActions: const [
+                    TooltipActionButton(
+                      label: 'Next',
+                      type: TooltipActionType.next,
+                    ),
+                  ],
+                  child: const Text('Start target'),
+                ),
+                Showcase.auto(
+                  id: 'middle',
+                  tourId: 't',
+                  order: 2,
+                  title: 'Middle',
+                  child: const Text('Middle target'),
+                ),
+                Showcase.auto(
+                  id: 'finish',
+                  tourId: 't',
+                  order: 3,
+                  title: 'Finish',
+                  child: const Text('Finish target'),
+                ),
+                ElevatedButton(
+                  onPressed: () => handle.start('t'),
+                  child: const Text('Start tour'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Start tour'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(handle.controller.activeConfig?.id, 'start');
+
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(handle.controller.activeConfig?.id, 'finish');
+    });
+
+    testWidgets('returning null keeps the normal in-order flow',
+        (tester) async {
+      late IntroduceMeScopeHandle handle;
+      var callbackInvocations = 0;
+
+      await tester.pumpWidget(
+        _tourScaffold(
+          onDetermineNextStep: (currentStep, currentIndex, steps) {
+            callbackInvocations++;
+            return null;
+          },
+          body: (context) {
+            handle = IntroduceMeScope.of(context);
+            return Column(
+              children: [
+                Showcase.auto(
+                  id: 'a',
+                  tourId: 't',
+                  order: 1,
+                  title: 'A',
+                  tooltipActions: const [
+                    TooltipActionButton(
+                      label: 'Next',
+                      type: TooltipActionType.next,
+                    ),
+                  ],
+                  child: const Text('A target'),
+                ),
+                Showcase.auto(
+                  id: 'b',
+                  tourId: 't',
+                  order: 2,
+                  title: 'B',
+                  child: const Text('B target'),
+                ),
+                ElevatedButton(
+                  onPressed: () => handle.start('t'),
+                  child: const Text('Start tour'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Start tour'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(handle.controller.activeConfig?.id, 'b');
+      expect(callbackInvocations, greaterThanOrEqualTo(1));
+    });
+
+    testWidgets('an out-of-range index ends the tour', (tester) async {
+      late IntroduceMeScopeHandle handle;
+
+      await tester.pumpWidget(
+        _tourScaffold(
+          onDetermineNextStep: (currentStep, currentIndex, steps) {
+            // Only override the real advance away from "only" — let the
+            // initial presentation of the first step run normally.
+            return currentStep == null ? null : 99;
+          },
+          body: (context) {
+            handle = IntroduceMeScope.of(context);
+            return Column(
+              children: [
+                Showcase.auto(
+                  id: 'only',
+                  tourId: 't',
+                  order: 1,
+                  title: 'Only',
+                  tooltipActions: const [
+                    TooltipActionButton(
+                      label: 'Next',
+                      type: TooltipActionType.next,
+                    ),
+                  ],
+                  child: const Text('Only target'),
+                ),
+                ElevatedButton(
+                  onPressed: () => handle.start('t'),
+                  child: const Text('Start tour'),
+                ),
+              ],
+            );
+          },
+        ),
+      );
+
+      await tester.tap(find.text('Start tour'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(handle.controller.status, TourStatus.completed);
     });
   });
 

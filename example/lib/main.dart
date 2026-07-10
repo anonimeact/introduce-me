@@ -142,6 +142,33 @@ class IntroduceMeExampleApp extends StatelessWidget {
                   },
                 ),
                 onFinish: () => debugPrint('🎉 Onboarding complete!'),
+                // Branches `branching-demo` (see Settings > "Branching demo")
+                // by `exampleUserIsMember`; every other tour just runs
+                // normally, in order.
+                onDetermineNextStep: (currentStep, currentIndex, steps) {
+                  if (currentStep?.config.tourId != 'branching-demo') {
+                    return null;
+                  }
+
+                  switch (currentStep?.config.id) {
+                    case 'branch-start':
+                      final target = exampleUserIsMember.value
+                          ? 'branch-member'
+                          : 'branch-guest';
+                      final idx = steps.indexWhere(
+                        (s) => s.config.id == target,
+                      );
+                      return idx >= 0 ? idx : null;
+                    case 'branch-guest':
+                      // Guests skip straight past the Member step.
+                      final idx = steps.indexWhere(
+                        (s) => s.config.id == 'branch-final',
+                      );
+                      return idx >= 0 ? idx : null;
+                    default:
+                      return null; // e.g. branch-member -> branch-final normally
+                  }
+                },
                 child: Builder(
                   builder: (context) {
                     final tourObserver = IntroduceMeScope.of(

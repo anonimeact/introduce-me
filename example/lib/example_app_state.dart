@@ -11,3 +11,7 @@ final ValueNotifier<ShowcaseLook?> exampleLook = ValueNotifier(null);
 
 /// Invoked before replaying onboarding (switch Home tab + scroll to top).
 VoidCallback? prepareOnboardingReplay;
+
+/// Simulated membership flag driving the `branching-demo` tour's
+/// `onDetermineNextStep` — see `screens/settings_screen.dart`.
+final ValueNotifier<bool> exampleUserIsMember = ValueNotifier(false);

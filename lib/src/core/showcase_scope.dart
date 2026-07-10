@@ -47,6 +47,12 @@ class IntroduceMeScopeHandle {
   Future<void> dismiss() => controller.dismiss();
   void setEnabled(bool enabled) => controller.setEnabled(enabled);
 
+  /// App-supplied branching logic consulted before every automatic advance.
+  /// See [OnDetermineNextStep].
+  OnDetermineNextStep? get onDetermineNextStep => controller.onDetermineNextStep;
+  set onDetermineNextStep(OnDetermineNextStep? value) =>
+      controller.onDetermineNextStep = value;
+
   /// Whether the active (or [id]) showcase target is currently rendered.
   bool isTargetRendered([String? id]) => controller.isTargetRendered(id);
 
@@ -112,6 +118,7 @@ class IntroduceMeScopeWidget extends StatefulWidget {
     this.analytics,
     this.onFinish,
     this.onDismiss,
+    this.onDetermineNextStep,
     this.navigatorObserver,
     this.floatingActionWidget,
     this.scrollLoadingWidget,
@@ -131,6 +138,10 @@ class IntroduceMeScopeWidget extends StatefulWidget {
   final TourAnalytics? analytics;
   final VoidCallback? onFinish;
   final void Function(String tourId, TourDismissReason reason)? onDismiss;
+
+  /// App-supplied branching logic consulted before every automatic advance.
+  /// See [OnDetermineNextStep].
+  final OnDetermineNextStep? onDetermineNextStep;
   final NavigatorObserver? navigatorObserver;
   final Widget? floatingActionWidget;
   final Widget? scrollLoadingWidget;
@@ -156,6 +167,7 @@ class _IntroduceMeScopeWidgetState extends State<IntroduceMeScopeWidget> {
       analytics: widget.analytics,
       onFinish: widget.onFinish,
       onDismiss: widget.onDismiss,
+      onDetermineNextStep: widget.onDetermineNextStep,
       autoPlayDelay: widget.autoPlayDelay,
       routeSettleDelay: widget.routeSettleDelay,
       missingTargetTimeout: widget.missingTargetTimeout,
@@ -190,6 +202,7 @@ class _IntroduceMeScopeWidgetState extends State<IntroduceMeScopeWidget> {
     _controller.enableAutoScroll = widget.enableAutoScroll;
     _controller.skipIfTargetNotPresent = widget.skipIfTargetNotPresent;
     _controller.enableSemantics = widget.enableSemantics;
+    _controller.onDetermineNextStep = widget.onDetermineNextStep;
   }
 
   @override

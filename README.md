@@ -37,6 +37,7 @@
 - [Multi-Showcase](#multi-showcase)
 - [Overlay & Visual Effects](#overlay--visual-effects)
 - [Gestures & Callbacks](#gestures--callbacks)
+- [Branching Tours (`onDetermineNextStep`)](#branching-tours-ondeterminenextstep)
 - [Persistence](#persistence)
 - [Analytics](#analytics)
 - [Theming](#theming)
@@ -754,6 +755,53 @@ IntroduceMeScopeWidget(
 
 ---
 
+## Branching Tours (`onDetermineNextStep`)
+
+By default the tour advances **in order** (by `order`). Set `onDetermineNextStep` on `IntroduceMeScopeWidget` (or `TourController` / `IntroduceMeScopeHandle`) to run your own logic every time the tour is about to move forward — decide, per app state, whether it should jump to a specific step or just continue normally.
+
+The callback is invoked before every automatic advance (`next()`, tooltip/target tap, auto-play, and auto-skip of a missing target). It receives:
+
+- `currentStep` — the `ShowcaseRegistration` being left (`null` right before the very first step).
+- `currentIndex` — its index within `steps` (`-1` for the first step).
+- `steps` — the full, current list of resolved `ShowcaseRegistration`s for the active tour.
+
+Return the index (within `steps`) the tour should jump to next, or `null` to run normally (next step by `order`). Returning an index that is negative or `>= steps.length` ends the tour, same as running out of steps.
+
+```dart
+IntroduceMeScopeWidget(
+  onDetermineNextStep: (currentStep, currentIndex, steps) {
+    // Example: skip the "manage account" step for guests, going straight
+    // to "sign up" instead. Any other step runs normally.
+    if (currentStep?.config.id == 'step_profile' && !userIsLoggedIn) {
+      final target = steps.indexWhere((s) => s.config.id == 'step_sign_up');
+      return target >= 0 ? target : null;
+    }
+    return null; // normal, in-order flow
+  },
+  child: ...,
+)
+```
+
+It can also be set/overridden at runtime through the scope handle:
+
+```dart
+final scope = IntroduceMeScope.of(context);
+scope.onDetermineNextStep = (currentStep, currentIndex, steps) {
+  if (currentStep?.config.id == 'step_has_pets' && !userHasPets) {
+    return steps.indexWhere((s) => s.config.id == 'step_wrap_up');
+  }
+  return null;
+};
+```
+
+Notes:
+- The callback may be `async` (returns `FutureOr<int?>`) — safe to read app/user state from a repository or database before deciding.
+- It runs for **every** advance, not just once — return `null` whenever the default flow should apply so unrelated steps are unaffected.
+- Works alongside cross-screen tours: `steps` always reflects the freshly resolved registry for the active tour, so a jump target that just mounted on a pushed route is included.
+- See `example/lib` for a runnable "branching tour" demo.
+
+---
+
 ## Persistence
 
 ```dart
@@ -926,7 +974,7 @@ For most apps, `Showcase.auto` + `start(tourId)` is simpler.
 |---|---|
 | `IntroduceMeScopeWidget` | Root scope (registry + controller + overlay) |
 | `IntroduceMeScope` | `of`, `maybeOf`, `getNamed` |
-| `IntroduceMeScopeHandle` | `start`, `next`, `previous`, `skip`, `dismiss`, `setEnabled`, `isTargetRendered`, `navigatorObserver` |
+| `IntroduceMeScopeHandle` | `start`, `next`, `previous`, `skip`, `dismiss`, `setEnabled`, `isTargetRendered`, `navigatorObserver`, `onDetermineNextStep` |
 | `Showcase` | Manual step wrapper |
 | `Showcase.auto` | Auto-discovery step |
 | `Showcase.withWidget` | Custom tooltip step |
@@ -940,6 +988,7 @@ For most apps, `Showcase.auto` + `start(tourId)` is simpler.
 | `TourController` | Runtime tour state machine |
 | `TourStatus` | `idle`, `running`, `waitingForTarget`, `completed` |
 | `TourDismissReason` | `skipped`, `barrierTap`, `disabledScope`, `programmatic` |
+| `OnDetermineNextStep` | `FutureOr<int?> Function(ShowcaseRegistration? currentStep, int currentIndex, List<ShowcaseRegistration> steps)` — branching hook, see [Branching Tours](#branching-tours-ondeterminenextstep) |
 | `routeSettleDelay` | Extra pause after route transitions before cross-screen layout measure (on `IntroduceMeScopeWidget`, default `120ms`) |
 | `TourRegistry` | ID / tour / group registration index |
 | `TourBuilder` / `tour()` | Fluent declarative builder |
