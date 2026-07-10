@@ -1,3 +1,5 @@
+![Introduce Me Banner](doc/assets/introduceme_banner.png)
+
 # Introduce Me
 
 <p align="center">
