@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../analytics/tour_analytics.dart';
 import '../persistence/tour_storage.dart';
@@ -13,12 +16,17 @@ class IntroduceMeScopeHandle {
     required this.registry,
     required this.overlayController,
     required this.scopeName,
+    required this.navigatorObserver,
   });
 
   final TourController controller;
   final TourRegistry registry;
   final OverlayPortalController overlayController;
   final String scopeName;
+
+  /// Attach to [Navigator.observers] so cross-screen tours resume after
+  /// route push/pop.
+  final NavigatorObserver navigatorObserver;
 
   Future<void> start(
     String tourId, {
@@ -74,6 +82,16 @@ class IntroduceMeScope {
         .dependOnInheritedWidgetOfExactType<IntroduceMeScopeInherited>()
         ?.handle;
   }
+
+  /// The sole registered named scope, if exactly one exists.
+  ///
+  /// Used as a fallback for widgets (e.g. [Showcase]) that are not
+  /// descendants of the [IntroduceMeScopeWidget] that owns their tour —
+  /// for example, when they live on a route pushed via [Navigator] outside
+  /// the subtree that established the [IntroduceMeScopeInherited] context.
+  /// This only applies unambiguously when a single scope is active.
+  static IntroduceMeScopeHandle? get defaultScope =>
+      _namedScopes.length == 1 ? _namedScopes.values.first : null;
 }
 
 /// Main wrapper — context-free by design with named scope support.
@@ -85,9 +103,15 @@ class IntroduceMeScopeWidget extends StatefulWidget {
     this.barrierColor,
     this.enableShowcase = true,
     this.autoPlayDelay = Duration.zero,
+    this.routeSettleDelay = const Duration(milliseconds: 300),
+    this.missingTargetTimeout = const Duration(milliseconds: 640),
+    this.enableAutoScroll = true,
+    this.skipIfTargetNotPresent = false,
+    this.enableSemantics = true,
     this.storage,
     this.analytics,
     this.onFinish,
+    this.onDismiss,
     this.navigatorObserver,
     this.floatingActionWidget,
     this.scrollLoadingWidget,
@@ -98,9 +122,15 @@ class IntroduceMeScopeWidget extends StatefulWidget {
   final Color? barrierColor;
   final bool enableShowcase;
   final Duration autoPlayDelay;
+  final Duration routeSettleDelay;
+  final Duration missingTargetTimeout;
+  final bool enableAutoScroll;
+  final bool skipIfTargetNotPresent;
+  final bool enableSemantics;
   final TourStorage? storage;
   final TourAnalytics? analytics;
   final VoidCallback? onFinish;
+  final void Function(String tourId, TourDismissReason reason)? onDismiss;
   final NavigatorObserver? navigatorObserver;
   final Widget? floatingActionWidget;
   final Widget? scrollLoadingWidget;
@@ -125,17 +155,25 @@ class _IntroduceMeScopeWidgetState extends State<IntroduceMeScopeWidget> {
       storage: widget.storage,
       analytics: widget.analytics,
       onFinish: widget.onFinish,
+      onDismiss: widget.onDismiss,
       autoPlayDelay: widget.autoPlayDelay,
+      routeSettleDelay: widget.routeSettleDelay,
+      missingTargetTimeout: widget.missingTargetTimeout,
       enabled: widget.enableShowcase,
+      enableAutoScroll: widget.enableAutoScroll,
+      skipIfTargetNotPresent: widget.skipIfTargetNotPresent,
+      enableSemantics: widget.enableSemantics,
     );
     _overlayController = OverlayPortalController();
+    _observer = _TourNavigatorObserver(controller: _controller);
+    _controller.onRequestPopRoute = _observer.popRouteIfNeeded;
     _handle = IntroduceMeScopeHandle._(
       controller: _controller,
       registry: _registry,
       overlayController: _overlayController,
       scopeName: widget.scopeName ?? 'default',
+      navigatorObserver: _observer,
     );
-    _observer = _TourNavigatorObserver(controller: _controller);
 
     if (widget.scopeName != null) {
       IntroduceMeScope.registerNamed(widget.scopeName!, _handle);
@@ -147,6 +185,11 @@ class _IntroduceMeScopeWidgetState extends State<IntroduceMeScopeWidget> {
     super.didUpdateWidget(oldWidget);
     _controller.setEnabled(widget.enableShowcase);
     _controller.autoPlayDelay = widget.autoPlayDelay;
+    _controller.routeSettleDelay = widget.routeSettleDelay;
+    _controller.missingTargetTimeout = widget.missingTargetTimeout;
+    _controller.enableAutoScroll = widget.enableAutoScroll;
+    _controller.skipIfTargetNotPresent = widget.skipIfTargetNotPresent;
+    _controller.enableSemantics = widget.enableSemantics;
   }
 
   @override
@@ -170,13 +213,7 @@ class _IntroduceMeScopeWidgetState extends State<IntroduceMeScopeWidget> {
         barrierColor: widget.barrierColor,
         floatingActionWidget: widget.floatingActionWidget,
         scrollLoadingWidget: widget.scrollLoadingWidget,
-        child: widget.navigatorObserver != null
-            ? _NavigatorInjector(
-                observer: widget.navigatorObserver!,
-                tourObserver: _observer,
-                child: widget.child,
-              )
-            : widget.child,
+        child: widget.child,
       ),
     );
   }
@@ -200,47 +237,42 @@ class IntroduceMeScopeInherited extends InheritedWidget {
       handle != oldWidget.handle;
 }
 
-class _NavigatorInjector extends StatelessWidget {
-  const _NavigatorInjector({
-    required this.observer,
-    required this.tourObserver,
-    required this.child,
-  });
-
-  final NavigatorObserver observer;
-  final _TourNavigatorObserver tourObserver;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return child;
-  }
-}
-
 /// Resumes cross-screen tours when routes change.
 class _TourNavigatorObserver extends NavigatorObserver {
   _TourNavigatorObserver({required this.controller});
 
   final TourController controller;
 
+  /// Pops the navigator when safe — used when the next tour step lives on
+  /// the route underneath a pushed screen.
+  void popRouteIfNeeded() {
+    final navigator = this.navigator;
+    if (navigator != null && navigator.canPop()) {
+      navigator.pop();
+    }
+  }
+
   @override
   void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _resumeIfWaiting();
+    _onRouteChanged(route: route, isPop: false);
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
-    _resumeIfWaiting();
+    _onRouteChanged(route: route, isPop: true);
   }
 
-  void _resumeIfWaiting() {
-    if (!controller.isWaiting || controller.activeTourId == null) return;
+  void _onRouteChanged({required Route<dynamic> route, required bool isPop}) {
+    if (controller.activeTourId == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final steps = controller.steps;
-      if (steps.isNotEmpty && controller.isWaiting) {
-        controller.next();
-      }
+      unawaited(
+        controller.onNavigatorRouteChanged(route: route, isPop: isPop),
+      );
     });
+    // Guard against the (unlikely) case of a route change with no other
+    // frame pending — otherwise the callback above could sit queued
+    // indefinitely instead of resuming the cross-screen tour.
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 }
 

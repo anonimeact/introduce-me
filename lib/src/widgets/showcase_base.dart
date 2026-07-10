@@ -15,6 +15,10 @@ abstract class ShowcaseBaseState<T extends StatefulWidget> extends State<T> {
   TourRegistry? _cachedRegistry;
   TourController? _cachedController;
 
+  /// Controller from the nearest scope, if registered.
+  @protected
+  TourController? get cachedController => _cachedController;
+
   ShowcaseStepConfig buildConfig(IntroduceMeTheme theme);
   GlobalKey? get externalKey;
   bool get requiresAutoRegistration => false;
@@ -23,12 +27,15 @@ abstract class ShowcaseBaseState<T extends StatefulWidget> extends State<T> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _cachedRegistry = context
-        .findAncestorWidgetOfExactType<IntroduceMeScopeInherited>()
-        ?.registry;
-    _cachedController = context
-        .findAncestorWidgetOfExactType<IntroduceMeScopeInherited>()
-        ?.controller;
+    final inherited =
+        context.findAncestorWidgetOfExactType<IntroduceMeScopeInherited>();
+    // Routes pushed via Navigator (e.g. a Settings screen) are not
+    // descendants of the IntroduceMeScopeWidget that owns the tour, so no
+    // ancestor is found. Fall back to the sole registered named scope so
+    // cross-screen showcases still register correctly.
+    final fallback = inherited == null ? IntroduceMeScope.defaultScope : null;
+    _cachedRegistry = inherited?.registry ?? fallback?.registry;
+    _cachedController = inherited?.controller ?? fallback?.controller;
     _register();
   }
 
@@ -55,7 +62,9 @@ abstract class ShowcaseBaseState<T extends StatefulWidget> extends State<T> {
     _registration = ShowcaseRegistration(
       config: config,
       layerLink: _layerLink,
-      targetKey: _targetKey,
+      // Prefer the external showcaseKey so TourBuilder / ensureVisible resolve
+      // against the same GlobalKey attached to the widget tree.
+      targetKey: externalKey ?? _targetKey,
       globalKey: externalKey,
     );
 

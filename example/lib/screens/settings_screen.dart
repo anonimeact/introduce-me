@@ -12,8 +12,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _notifications = true;
   final GlobalKey _builderHintKey = GlobalKey();
+  bool _showConditionalWidget = false;
 
   @override
   Widget build(BuildContext context) {
@@ -21,49 +21,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       valueListenable: exampleThemeMode,
       builder: (context, themeMode, _) {
         final scope = IntroduceMeScope.getNamed('main');
-        final rendered = scope?.isTargetRendered('settings-toggle') ?? false;
 
         return Scaffold(
           appBar: AppBar(title: const Text('Settings')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Card(
-                child: ListTile(
-                  leading: Icon(
-                    rendered
-                        ? Icons.check_circle
-                        : Icons.radio_button_unchecked,
-                    color: rendered ? Colors.green : null,
-                  ),
-                  title: const Text('isTargetRendered'),
-                  subtitle: Text("settings-toggle mounted: $rendered"),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Showcase.auto(
-                id: 'settings-toggle',
-                tourId: 'onboarding',
-                order: 5,
-                title: 'Cross-screen step',
-                description:
-                    'This target lives on a pushed route. The tour waits, then '
-                    'resumes when Settings mounts.',
-                showArrow: true,
-                tooltipPlacement: TooltipPlacement.below,
-                child: SwitchListTile(
-                  title: const Text('Enable notifications'),
-                  subtitle: const Text('Showcase on a different route'),
-                  value: _notifications,
-                  onChanged: (v) => setState(() => _notifications = v),
-                ),
-              ),
-              const Divider(height: 32),
-              _sectionTitle(context, 'Theme & storage'),
+              _sectionTitle(context, 'Theme'),
               ListTile(
                 leading: const Icon(Icons.brightness_6),
                 title: const Text('Theme mode'),
-                subtitle: Text(_themeModeLabel(themeMode)),
                 trailing: DropdownButton<ThemeMode>(
                   value: themeMode,
                   underline: const SizedBox.shrink(),
@@ -86,13 +53,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   },
                 ),
               ),
-              const ListTile(
-                leading: Icon(Icons.save_outlined),
-                title: Text('Persistence'),
-                subtitle: Text(
-                  'Example uses MemoryTourStorage. Production: SharedPrefsTourStorage.',
-                ),
-              ),
               const Divider(height: 32),
               _sectionTitle(context, 'TourBuilder'),
               Showcase(
@@ -107,16 +67,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.build_outlined),
                     title: const Text('Builder hint target'),
-                    subtitle: const Text('Manual Showcase + GlobalKey'),
                   ),
                 ),
               ),
               const SizedBox(height: 8),
               ListTile(
                 title: const Text('Start builder demo tour'),
-                subtitle: const Text(
-                  'tour("builder-demo").step(…).start(context)',
-                ),
                 leading: const Icon(Icons.play_arrow),
                 onTap: () async {
                   scope?.dismiss();
@@ -129,28 +85,144 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         description: 'Fluent API with GlobalKey targets.',
                       )
                       .persist(storage: exampleTourStorage)
-                      .start(context);
+                      .start(context, scopeName: 'main');
                 },
               ),
               const Divider(height: 32),
+              _sectionTitle(context, 'Look'),
+              ValueListenableBuilder<ShowcaseLook?>(
+                valueListenable: exampleLook,
+                builder: (context, selectedLook, _) {
+                  return ListTile(
+                    leading: const Icon(Icons.format_paint_outlined),
+                    title: const Text('Global look preset'),
+                    trailing: DropdownButton<ShowcaseLook?>(
+                      value: selectedLook,
+                      underline: const SizedBox.shrink(),
+                      items: [
+                        const DropdownMenuItem<ShowcaseLook?>(
+                          value: null,
+                          child: Text('Default (none)'),
+                        ),
+                        ...ShowcaseLook.values.map(
+                          (look) => DropdownMenuItem(
+                            value: look,
+                            child: Text(look.name),
+                          ),
+                        ),
+                      ],
+                      onChanged: (look) => exampleLook.value = look,
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 32),
+              _sectionTitle(context, 'Resilience demo'),
+              Showcase.auto(
+                id: 'resilience-start',
+                tourId: 'resilience-demo',
+                order: 0,
+                title: 'Resilience start',
+                description: 'First step of skipIfTargetNotPresent demo.',
+                child: const ListTile(
+                  leading: Icon(Icons.play_circle_outline),
+                  title: Text('Resilience tour anchor'),
+                ),
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.visibility_outlined),
+                title: const Text('Show conditional target'),
+                subtitle: const Text(
+                  'Off by default — middle step is skipped automatically',
+                ),
+                value: _showConditionalWidget,
+                onChanged: (v) => setState(() => _showConditionalWidget = v),
+              ),
+              Showcase.auto(
+                id: 'conditional-target',
+                tourId: 'resilience-demo',
+                order: 1,
+                title: 'Conditional target',
+                description:
+                    'skipIfTargetNotPresent: true — skipped when hidden below.',
+                skipIfTargetNotPresent: true,
+                enableAutoScroll: false,
+                child: _showConditionalWidget
+                    ? const ListTile(
+                        leading: Icon(Icons.check_circle_outline),
+                        title: Text('Conditional showcase'),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              Showcase.auto(
+                id: 'resilience-final',
+                tourId: 'resilience-demo',
+                order: 2,
+                title: 'Resilience final',
+                description: 'Reached after optional middle step.',
+                child: const ListTile(
+                  leading: Icon(Icons.flag_outlined),
+                  title: Text('Final resilience step'),
+                ),
+              ),
+              ListTile(
+                title: const Text('Start resilience demo tour'),
+                leading: const Icon(Icons.shield_outlined),
+                onTap: () {
+                  scope?.dismiss();
+                  scope?.controller.skipIfTargetNotPresent = true;
+                  scope?.start(
+                    'resilience-demo',
+                    skipPersistenceCheck: true,
+                    force: true,
+                  );
+                },
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.power_settings_new),
+                title: const Text('Disable showcase scope'),
+                subtitle: const Text(
+                  'setEnabled(false) while a tour runs → disabledScope dismiss',
+                ),
+                value: scope?.controller.enabled ?? true,
+                onChanged: (enabled) => scope?.setEnabled(enabled),
+              ),
+              const Divider(height: 32),
               _sectionTitle(context, 'Onboarding controls'),
+              Showcase.auto(
+                id: 'settings-toggle',
+                tourId: 'onboarding',
+                order: 5,
+                title: 'Cross-screen step',
+                description:
+                    'This target lives on a pushed route. The tour waits, then '
+                    'resumes when Settings mounts.',
+                showArrow: true,
+                tooltipPlacement: TooltipPlacement.below,
+                child: ListTile(
+                  leading: const Icon(Icons.open_in_new),
+                  title: const Text('Cross-screen target'),
+                ),
+              ),
               ListTile(
                 title: const Text('Replay onboarding tour'),
-                subtitle: const Text(
-                  'resetTour + start(force, skipPersistenceCheck)',
-                ),
                 leading: const Icon(Icons.replay),
                 onTap: () async {
                   await exampleTourStorage.resetTour('onboarding');
                   final named = IntroduceMeScope.getNamed('main');
-                  if (named != null && context.mounted) {
-                    await named.start(
-                      'onboarding',
-                      skipPersistenceCheck: true,
-                      force: true,
-                    );
-                    if (context.mounted) Navigator.pop(context);
+                  if (named == null) return;
+                  named.dismiss();
+                  if (context.mounted && Navigator.canPop(context)) {
+                    Navigator.pop(context);
                   }
+                  await Future.delayed(const Duration(milliseconds: 300));
+                  prepareOnboardingReplay?.call();
+                  await Future.delayed(const Duration(milliseconds: 100));
+                  await named.start(
+                    'onboarding',
+                    skipPersistenceCheck: true,
+                    force: true,
+                  );
                 },
               ),
               ListTile(
@@ -158,16 +230,116 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 leading: const Icon(Icons.close),
                 onTap: () => IntroduceMeScope.getNamed('main')?.dismiss(),
               ),
-              const SizedBox(height: 16),
-              Text(
-                'Named scope: IntroduceMeScope.getNamed("main") works without '
-                'BuildContext — used for replay above.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
+              const Divider(height: 32),
+              _notesSection(context),
             ],
           ),
         );
       },
+    );
+  }
+
+  Widget _notesSection(BuildContext context) {
+    final noteStyle = Theme.of(context).textTheme.bodySmall;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _sectionTitle(context, 'Catatan'),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: Icon(
+                  Icons.open_in_new,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Cross-screen target'),
+                subtitle: Text(
+                  'Onboarding step 5 — target di route yang di-push.',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.brightness_6,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Theme mode'),
+                subtitle: Text(
+                  'Light — IntroduceMeTheme tanpa glass. '
+                  'Dark — glass tooltip di FAB (enableGlassEffect). '
+                  'System — ikuti brightness perangkat.',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.build_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Builder hint target'),
+                subtitle: Text(
+                  'Manual Showcase + GlobalKey.',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.save_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Persistence'),
+                subtitle: Text(
+                  'Example memakai MemoryTourStorage. '
+                  'Production: SharedPrefsTourStorage.',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.hub_outlined,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Named scope'),
+                subtitle: Text(
+                  'IntroduceMeScope.getNamed("main") bekerja tanpa '
+                  'BuildContext — dipakai untuk replay di atas.',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.code,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('TourBuilder'),
+                subtitle: Text(
+                  'tour("builder-demo").step(…).start(context)',
+                  style: noteStyle,
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(
+                  Icons.replay,
+                  color: Theme.of(context).colorScheme.primary,
+                ),
+                title: const Text('Replay onboarding'),
+                subtitle: Text(
+                  'resetTour + start(force, skipPersistenceCheck)',
+                  style: noteStyle,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -182,13 +354,5 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
-  }
-
-  String _themeModeLabel(ThemeMode mode) {
-    return switch (mode) {
-      ThemeMode.light => 'Light — IntroduceMeTheme without glass',
-      ThemeMode.dark => 'Dark — glass tooltip on FAB (enableGlassEffect)',
-      ThemeMode.system => 'Follows system brightness',
-    };
   }
 }

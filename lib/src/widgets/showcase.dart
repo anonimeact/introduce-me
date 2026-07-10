@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../core/introduce_me_theme.dart';
+import '../core/showcase_look.dart';
 import '../core/showcase_step.dart';
 import '../core/tour_registry.dart';
 import 'showcase_base.dart';
+import 'showcase_config_builder.dart';
 import 'tooltip_actions.dart';
 
 /// Wraps a target widget with showcase highlight support.
@@ -73,6 +75,12 @@ class Showcase extends StatefulWidget {
     this.autoPlayDelay,
     this.scrollAlignment = 0.5,
     this.scrollDuration = const Duration(milliseconds: 300),
+    this.look,
+    this.enableAutoScroll,
+    this.skipIfTargetNotPresent,
+    this.enableSemantics,
+    this.targetHighlightBorderColor,
+    this.targetHighlightBorderWidth,
     ShowcaseStepConfig? config,
   })  : _config = config,
         _customTooltip = null,
@@ -140,6 +148,12 @@ class Showcase extends StatefulWidget {
     this.autoPlayDelay,
     this.scrollAlignment = 0.5,
     this.scrollDuration = const Duration(milliseconds: 300),
+    this.look,
+    this.enableAutoScroll,
+    this.skipIfTargetNotPresent,
+    this.enableSemantics,
+    this.targetHighlightBorderColor,
+    this.targetHighlightBorderWidth,
   })  : showcaseKey = null,
         _config = null,
         _customTooltip = null,
@@ -189,6 +203,12 @@ class Showcase extends StatefulWidget {
     this.autoPlayDelay,
     this.scrollAlignment = 0.5,
     this.scrollDuration = const Duration(milliseconds: 300),
+    this.look,
+    this.enableAutoScroll,
+    this.skipIfTargetNotPresent,
+    this.enableSemantics,
+    this.targetHighlightBorderColor,
+    this.targetHighlightBorderWidth,
   })  : title = null,
         description = null,
         titleTextStyle = null,
@@ -274,6 +294,12 @@ class Showcase extends StatefulWidget {
   final Duration? autoPlayDelay;
   final double scrollAlignment;
   final Duration scrollDuration;
+  final ShowcaseLook? look;
+  final bool? enableAutoScroll;
+  final bool? skipIfTargetNotPresent;
+  final bool? enableSemantics;
+  final Color? targetHighlightBorderColor;
+  final double? targetHighlightBorderWidth;
 
   final ShowcaseStepConfig? _config;
   final Widget Function(BuildContext context, dynamic controller)?
@@ -289,7 +315,10 @@ class _ShowcaseState extends ShowcaseBaseState<Showcase> {
   ShowcaseStepConfig buildConfig(IntroduceMeTheme theme) {
     if (widget._config != null) return widget._config!;
 
-    return ShowcaseStepConfig(
+    return buildShowcaseStepConfig(
+      context: context,
+      theme: theme,
+      controller: cachedController,
       id: widget.id,
       tourId: widget.tourId,
       order: widget.order,
@@ -297,34 +326,35 @@ class _ShowcaseState extends ShowcaseBaseState<Showcase> {
       isPrimary: widget.isPrimary,
       title: widget.title,
       description: widget.description,
-      titleTextStyle: widget.titleTextStyle ?? theme.titleTextStyle,
-      descTextStyle: widget.descTextStyle ?? theme.descriptionTextStyle,
+      titleTextStyle: widget.titleTextStyle,
+      descTextStyle: widget.descTextStyle,
       titleTextAlign: widget.titleTextAlign,
       descriptionTextAlign: widget.descriptionTextAlign,
       titleAlignment: widget.titleAlignment,
       descriptionAlignment: widget.descriptionAlignment,
       titlePadding: widget.titlePadding,
       descriptionPadding: widget.descriptionPadding,
-      textColor: widget.textColor ?? theme.textColor,
-      tooltipBackgroundColor:
-          widget.tooltipBackgroundColor ?? theme.tooltipBackgroundColor,
-      tooltipBorderRadius:
-          widget.tooltipBorderRadius ?? theme.tooltipBorderRadius,
-      tooltipPadding: widget.tooltipPadding ?? theme.tooltipPadding,
-      toolTipMargin: widget.toolTipMargin ?? theme.toolTipMargin,
-      targetShapeBorder: widget.targetShapeBorder ?? theme.targetShapeBorder,
-      targetBorderRadius: widget.targetBorderRadius ?? theme.targetBorderRadius,
-      targetPadding: widget.targetPadding ?? theme.targetPadding,
+      textColor: widget.textColor,
+      tooltipBackgroundColor: widget.tooltipBackgroundColor,
+      tooltipBorderRadius: widget.tooltipBorderRadius,
+      tooltipPadding: widget.tooltipPadding,
+      toolTipMargin: widget.toolTipMargin,
+      targetShapeBorder: widget.targetShapeBorder,
+      targetBorderRadius: widget.targetBorderRadius,
+      targetPadding: widget.targetPadding,
+      targetHighlightBorderColor: widget.targetHighlightBorderColor,
+      targetHighlightBorderWidth: widget.targetHighlightBorderWidth,
       targetTooltipGap: widget.targetTooltipGap,
       showArrow: widget.showArrow,
       tooltipPlacement: widget.tooltipPlacement,
       overlayPadding: widget.overlayPadding,
-      overlayOpacity: widget.overlayOpacity ?? theme.overlayOpacity,
-      blurValue: widget.blurValue ?? theme.blurValue,
+      overlayOpacity: widget.overlayOpacity,
+      blurValue: widget.blurValue,
       glassBlurSigma: widget.glassBlurSigma,
       enableGlassEffect: widget.enableGlassEffect,
+      look: widget.look,
       customTooltip: widget._customTooltip != null
-          ? (context, controller) => widget._customTooltip!(context, controller)
+          ? (ctx, controller) => widget._customTooltip!(ctx, controller)
           : null,
       tooltipActions: widget.tooltipActions,
       tooltipActionConfig: widget.tooltipActionConfig,
@@ -353,6 +383,9 @@ class _ShowcaseState extends ShowcaseBaseState<Showcase> {
       autoPlayDelay: widget.autoPlayDelay,
       scrollAlignment: widget.scrollAlignment,
       scrollDuration: widget.scrollDuration,
+      enableAutoScroll: widget.enableAutoScroll,
+      skipIfTargetNotPresent: widget.skipIfTargetNotPresent,
+      enableSemantics: widget.enableSemantics,
     );
   }
 

@@ -3,7 +3,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.16+-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter"/>
   <img src="https://img.shields.io/badge/Dart-3.0+-0175C2?style=for-the-badge&logo=dart&logoColor=white" alt="Dart"/>
-  <img src="https://img.shields.io/badge/version-1.0.0-blue?style=for-the-badge" alt="Version"/>
+  <img src="https://img.shields.io/badge/version-1.1.0-blue?style=for-the-badge" alt="Version"/>
   <img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License"/>
   <img src="https://img.shields.io/badge/Platform-Android%20|%20iOS%20|%20Web%20|%20Desktop-lightgrey?style=for-the-badge" alt="Platform"/>
 </p>
@@ -11,6 +11,19 @@
 <p align="center">
   <strong>A flexible, lightweight Flutter showcase & onboarding package.</strong><br/>
   Smart tour engine, auto-discovery, and lean rendering — built for real apps.
+</p>
+
+<p align="center">
+  <video
+    src="docs/assets/example_introduce_me.mp4"
+    controls
+    playsinline
+    preload="metadata"
+    width="300"
+    title="Introduce Me example app tour"
+  >
+    <a href="docs/assets/example_introduce_me.mp4">Watch the example app demo</a>
+  </video>
 </p>
 
 ---
@@ -24,6 +37,7 @@
 - [Core Concepts](#core-concepts)
 - [Tagging Targets](#tagging-targets)
 - [Controlling the Tour](#controlling-the-tour)
+- [Cross-screen tours](#cross-screen-tours)
 - [Tooltip Customization](#tooltip-customization)
 - [Multi-Showcase](#multi-showcase)
 - [Overlay & Visual Effects](#overlay--visual-effects)
@@ -53,6 +67,9 @@
 | Analytics | Granular funnel hooks |
 | Multi-highlight | `groupId` + `isPrimary` |
 | Tooltip actions | Configurable buttons without custom widgets |
+| Accessibility | `enableSemantics` — screen-reader labels on hit areas + tooltip |
+| Resilience | `skipIfTargetNotPresent` — tours skip missing/off-screen targets |
+| Auto-scroll | `enableAutoScroll` toggle — opt out for manual scroll control |
 
 ---
 
@@ -60,7 +77,7 @@
 
 ```yaml
 dependencies:
-  introduceme: ^1.0.0
+  introduceme: ^1.1.0
 ```
 
 ```bash
@@ -135,6 +152,12 @@ No `GlobalKey` list required — steps register themselves via `id` + `order` + 
 | **Theme** | `IntroduceMeTheme` as `ThemeExtension` |
 | **Scopes** | Named scopes for context-free access |
 | **Perf** | Throttled tracking, coalesced rebuilds, costly features opt-in |
+| **Accessibility** | `enableSemantics` (default `true`) on overlay hit areas + tooltip |
+| **Resilience** | `skipIfTargetNotPresent` + `missingTargetTimeout` |
+| **Auto-scroll** | `enableAutoScroll` scope/step toggle |
+| **Dismiss reasons** | `onDismiss(tourId, TourDismissReason)` |
+| **Action styling** | Per-button colors/styles, `hideWhen`, `TooltipActionPosition` |
+| **Look presets** | `ShowcaseLook` — material, ios, glass, neumorphism, retro, neoBrutalism |
 
 ---
 
@@ -185,6 +208,8 @@ Showcase.auto(
 ```
 
 Required: `id`, `tourId`, `order`, `child`.
+
+Optional per-step overrides: `enableSemantics` (nullable, inherits scope default `true`), `enableAutoScroll` (nullable, inherits scope default `true`), `skipIfTargetNotPresent`, `look`, and all other styling fields.
 
 ### One-line extension
 
@@ -298,6 +323,123 @@ WidgetsBinding.instance.addPostFrameCallback((_) {
 
 ---
 
+## Cross-screen tours
+
+Tour steps can live on **different routes** (e.g. highlight a Settings icon on Home, then continue on a pushed Settings screen). Targets on unmounted routes are **not** in the registry until that route builds, so cross-screen needs a little setup.
+
+### Requirements
+
+1. **Scope wraps the navigator** — place `IntroduceMeScopeWidget` above the `Navigator` that pushes your screens so the overlay stays on top of pushed routes (`OverlayPortal` at root overlay).
+2. **Attach the tour observer** — register `navigatorObserver` on `Navigator.observers` so the tour resumes after push/pop.
+3. **Use explicit `order` values** — the engine advances by `order`, not widget-tree order. Keep gaps intentional (e.g. order `5` on Settings, order `7` on Home).
+4. **Navigate from the prior step** — use `onTargetClick` on the step that should open the next route (tap advances the tour **and** runs your navigation).
+
+```dart
+home: IntroduceMeScopeWidget(
+  scopeName: 'main',
+  routeSettleDelay: const Duration(milliseconds: 200),
+  child: Builder(
+    builder: (context) {
+      final tourObserver = IntroduceMeScope.of(context).navigatorObserver;
+      return Navigator(
+        observers: [tourObserver],
+        initialRoute: '/',
+        onGenerateRoute: (settings) {
+          switch (settings.name) {
+            case '/settings':
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => const SettingsScreen(), // Showcase.auto inside
+              );
+            default:
+              return MaterialPageRoute(
+                settings: settings,
+                builder: (_) => const MainShell(), // previous steps
+              );
+          }
+        },
+      );
+    },
+  ),
+),
+```
+
+On the step **before** the cross-screen target:
+
+```dart
+Showcase.auto(
+  id: 'settings-action',
+  tourId: 'onboarding',
+  order: 4,
+  title: 'Settings',
+  description: 'Next step is on another route.',
+  onTargetClick: () => Navigator.pushNamed(context, '/settings'),
+  child: IconButton(
+    icon: const Icon(Icons.settings_outlined),
+    onPressed: () => Navigator.pushNamed(context, '/settings'),
+  ),
+),
+```
+
+On the **pushed** screen (not a descendant of the scope widget — registration still works via named scope):
+
+```dart
+Showcase.auto(
+  id: 'settings-toggle',
+  tourId: 'onboarding',
+  order: 5,
+  title: 'Cross-screen step',
+  description: 'Registered when Settings mounts.',
+  child: ListTile(title: Text('Cross-screen target')),
+),
+```
+
+### How resume works
+
+| Event | Behavior |
+|---|---|
+| `onTargetClick` pushes a route | Tour waits for `Navigator.didPush`, refreshes the step list, then advances to the next `order` |
+| Order gap (e.g. `5` unmounted, `7` already on Home) | Advance is **deferred** until the pushed route registers the missing step — the tour does not skip to `7` |
+| Target on a route under another | Controller may request `pop` so the correct route is on top |
+| `TourStatus.waitingForTarget` | Shows `scrollLoadingWidget` (if set) while scrolling or waiting for a mount |
+
+Showcases on pushed routes use `IntroduceMeScope.getNamed(scopeName)` as a fallback when no `IntroduceMeScopeInherited` ancestor exists (see `example/lib/screens/settings_screen.dart`).
+
+### `routeSettleDelay`
+
+After a route push/pop animation, the tour waits an extra beat before measuring target rects so tooltips do not appear offset mid-transition.
+
+```dart
+IntroduceMeScopeWidget(
+  routeSettleDelay: const Duration(milliseconds: 200), // default: 120ms
+  child: ...,
+)
+```
+
+| Symptom | Try |
+|---|---|
+| Tooltip/highlight slightly misaligned right after navigation | Increase `routeSettleDelay` (e.g. `200`–`400` ms) |
+| Feels sluggish after every route change | Lower it (e.g. `80` ms) or `Duration.zero` |
+
+The delay runs **after** the route transition animation completes, not instead of it.
+
+### Replay & named scope
+
+From a pushed screen without a scope ancestor:
+
+```dart
+await storage.resetTour('onboarding');
+IntroduceMeScope.getNamed('main')?.start(
+  'onboarding',
+  skipPersistenceCheck: true,
+  force: true,
+);
+```
+
+See the [example app](#example-app) — steps **4** (`settings-action`) and **5** (`settings-toggle`).
+
+---
+
 ## Tooltip Customization
 
 ### Placement & arrow
@@ -373,6 +515,36 @@ Showcase.auto(
 | `skip` | Abandon tour |
 | `dismiss` | Dismiss overlay |
 | `custom` | Only runs `onTap` |
+
+| `TooltipActionButton` field | Description |
+|---|---|
+| `backgroundColor` / `textColor` / `textStyle` | Per-button styling (overrides look preset) |
+| `borderRadius` / `padding` | Button shape and insets |
+| `hideWhen` | `bool Function(TooltipController)` — hide button for current step |
+
+### Action button position
+
+By default buttons render **inside** the tooltip card. Use `TooltipActionPosition.outside` to place them below the card:
+
+```dart
+tooltipActionConfig: const TooltipActionConfig(
+  position: TooltipActionPosition.outside,
+  alignment: MainAxisAlignment.spaceBetween,
+),
+tooltipActions: [
+  TooltipActionButton(
+    label: 'Previous',
+    type: TooltipActionType.custom,
+    hideWhen: (c) => c.isFirst,
+  ),
+  const TooltipActionButton(
+    label: 'Next',
+    type: TooltipActionType.next,
+    filled: true,
+    backgroundColor: Color(0xFF7C4DFF),
+  ),
+],
+```
 
 Notes:
 - `tooltipActions: null` → default Skip/Continue
@@ -478,6 +650,7 @@ IntroduceMeScopeWidget(
     child: const Text('Skip tour'),
   ),
   scrollLoadingWidget: const CircularProgressIndicator(),
+  routeSettleDelay: const Duration(milliseconds: 200), // cross-screen layout settle
   child: ...,
 )
 ```
@@ -514,6 +687,32 @@ Showcase.auto(
 )
 ```
 
+### Resilience & accessibility
+
+```dart
+IntroduceMeScopeWidget(
+  enableSemantics: true,              // default — screen reader labels
+  enableAutoScroll: true,             // default — scroll off-screen targets into view
+  skipIfTargetNotPresent: false,      // when true, skip steps whose target never appears
+  missingTargetTimeout: const Duration(seconds: 3),
+  child: ...,
+)
+
+Showcase.auto(
+  id: 'manual-scroll',
+  tourId: 'onboarding',
+  order: 1,
+  title: 'Scroll me into view',
+  enableAutoScroll: false,            // per-step opt-out
+  scrollAlignment: 1.0,               // only applies when auto-scroll runs
+  child: ...,
+)
+```
+
+- `enableSemantics: false` on a step disables `Semantics` on the hit area and default tooltip (useful only when you provide your own accessible UI).
+- With `enableAutoScroll: false`, the tour waits in `waitingForTarget` until the target is visible — scroll manually with your own `ScrollController` (see the example app's `manual-scroll-item` step).
+- `skipIfTargetNotPresent` pairs with `TourAnalytics.onStepSkipped` for funnel logging when a step is auto-skipped.
+
 ---
 
 ## Gestures & Callbacks
@@ -543,12 +742,20 @@ Showcase.auto(
 | Callback | When |
 |---|---|
 | `onStart` / `onComplete` | Step activate / deactivate |
-| `onTargetClick` | Target tap (also advances unless `disposeOnTap`) |
+| `onTargetClick` | Target tap (also advances unless `disposeOnTap`). If the next step by `order` is on another route, navigation runs first and the tour waits for that route to mount before advancing. |
 | `onTargetDoubleTap` / `onTargetLongPress` | Extra gestures (no auto-advance) |
 | `onToolTipClick` | Tooltip body tap (advances) |
 | `onBarrierClick` | Barrier tap, then tour dismisses |
 | `onTargetRectUpdate` | Target rect changed (throttled ~16ms) |
 | Scope `onFinish` | Tour completed successfully |
+| Scope `onDismiss` | Tour ended early — `TourDismissReason.skipped`, `.barrierTap`, `.disabledScope`, or `.programmatic` (not fired on normal completion) |
+
+```dart
+IntroduceMeScopeWidget(
+  onDismiss: (tourId, reason) => debugPrint('Dismissed $tourId: $reason'),
+  child: ...,
+)
+```
 
 ---
 
@@ -633,6 +840,36 @@ ThemeData(
 
 Per-step props override theme values when set.
 
+### Look presets
+
+Set a global default via `IntroduceMeTheme(look: ShowcaseLook.retro)` or per step with `Showcase.auto(look: ShowcaseLook.ios)`. A look styles the **tooltip card**, **action buttons**, and **target highlight ring** — never `barrierColor`, `overlayOpacity`, or `blurValue`.
+
+**Precedence:** explicit field → look preset → `IntroduceMeTheme` field → built-in default.
+
+| `ShowcaseLook` | Character |
+|---|---|
+| `material` | M3 `ColorScheme` surface + elevation shadow |
+| `ios` | Cupertino frosted panel, thin highlight ring |
+| `glass` | Glassmorphism (`enableGlassEffect`) |
+| `neumorphism` | Soft dual-shadow panel, blended buttons |
+| `retro` | Flat fill, hard offset shadow, thick border |
+| `neoBrutalism` | Square corners, boldest border/shadow/ring |
+
+```dart
+ThemeData(
+  extensions: const [
+    IntroduceMeTheme(look: ShowcaseLook.glass, enableGlassEffect: true),
+  ],
+)
+
+Showcase.auto(
+  look: ShowcaseLook.neoBrutalism, // overrides global look for this step
+  ...,
+)
+```
+
+`Showcase.withWidget` still accepts `look` for the **target highlight ring** only; custom tooltip UIs are unaffected.
+
 ---
 
 ## Named Scopes
@@ -694,7 +931,7 @@ For most apps, `Showcase.auto` + `start(tourId)` is simpler.
 |---|---|
 | `IntroduceMeScopeWidget` | Root scope (registry + controller + overlay) |
 | `IntroduceMeScope` | `of`, `maybeOf`, `getNamed` |
-| `IntroduceMeScopeHandle` | `start`, `next`, `previous`, `skip`, `dismiss`, `setEnabled`, `isTargetRendered` |
+| `IntroduceMeScopeHandle` | `start`, `next`, `previous`, `skip`, `dismiss`, `setEnabled`, `isTargetRendered`, `navigatorObserver` |
 | `Showcase` | Manual step wrapper |
 | `Showcase.auto` | Auto-discovery step |
 | `Showcase.withWidget` | Custom tooltip step |
@@ -707,18 +944,21 @@ For most apps, `Showcase.auto` + `start(tourId)` is simpler.
 |---|---|
 | `TourController` | Runtime tour state machine |
 | `TourStatus` | `idle`, `running`, `waitingForTarget`, `completed` |
+| `TourDismissReason` | `skipped`, `barrierTap`, `disabledScope`, `programmatic` |
+| `routeSettleDelay` | Extra pause after route transitions before cross-screen layout measure (on `IntroduceMeScopeWidget`, default `120ms`) |
 | `TourRegistry` | ID / tour / group registration index |
 | `TourBuilder` / `tour()` | Fluent declarative builder |
-| `ShowcaseStepConfig` | Immutable step configuration |
+| `ShowcaseStepConfig` | Immutable step configuration (`enableSemantics`, `enableAutoScroll`, `skipIfTargetNotPresent`, `look`, …) |
 | `TooltipPlacement` | `auto`, `above`, `below`, `left`, `right` |
 
 ### Tooltip actions
 
 | API | Description |
 |---|---|
-| `TooltipActionButton` | Footer button model |
-| `TooltipActionConfig` | Alignment / axis / gap |
+| `TooltipActionButton` | Footer button model (`backgroundColor`, `hideWhen`, …) |
+| `TooltipActionConfig` | Alignment / axis / gap / `position` |
 | `TooltipActionType` | `next`, `skip`, `dismiss`, `custom` |
+| `TooltipActionPosition` | `inside` (default), `outside` |
 | `TooltipController` | Controller passed to custom tooltips |
 
 ### Persistence & analytics
@@ -734,7 +974,8 @@ For most apps, `Showcase.auto` + `start(tourId)` is simpler.
 
 | API | Description |
 |---|---|
-| `IntroduceMeTheme` | Global defaults (`ThemeExtension`) |
+| `IntroduceMeTheme` | Global defaults (`ThemeExtension`, optional `look`) |
+| `ShowcaseLook` / `ShowcaseLookStyle` | Named visual presets + resolved styling |
 | `OverlayHost` | Single reusable overlay portal |
 | `TargetLayer` | Barrier + cut-out highlight(s) |
 | `TooltipLayer` | Tooltip + arrow + actions |
@@ -749,7 +990,7 @@ cd example
 flutter run
 ```
 
-The example is a full **16-step onboarding tour** (`tourId: 'onboarding'`) that demonstrates every major feature.
+The example is a full onboarding tour with **22 ordered steps** (`tourId: 'onboarding'`) that demonstrates every major feature. See the [demo video](#introduce-me) at the top of this README for a full walkthrough.
 
 ### Tour step map
 
@@ -759,30 +1000,40 @@ The example is a full **16-step onboarding tour** (`tourId: 'onboarding'`) that 
 | 1 | `nav-home` | Shell | `Showcase.auto`, bottom nav target |
 | 2 | `fab-add` | Shell | `enableGlassEffect`, `TooltipPlacement.above`, `CircleBorder`, `overlayPadding` |
 | 3 | `nav-profile` | Shell | Tab sync via `IndexedStack` |
-| 4 | `settings-action` | AppBar | Navigate to Settings route |
-| 5 | `settings-toggle` | Settings | **Cross-screen** target, `isTargetRendered` UI, named scope replay |
-| 6 | `featured-item` | Home | `.introduceMe(auto: true)`, lazy list **auto-scroll** |
-| 7 | `multi-a` / `multi-b` | Home | **Multi-showcase** (`groupId`, `isPrimary`), `TooltipPlacement.right` |
+| 4 | `settings-action` | AppBar | `onTargetClick` → push Settings, cross-screen hand-off |
+| 5 | `settings-toggle` | Settings | **Cross-screen** target (registers on push), named scope replay |
+| 7 | `multi-a` / `multi-b` | Home | **Multi-showcase** (`groupId`, `isPrimary`), `TooltipPlacement.above` |
 | 8 | `side-tooltip` | Home | `TooltipPlacement.left`, opt-in **scale animation** |
 | 9 | `styled-tooltip` | Home | `textColor`, paddings, alignment, `targetBorderRadius` |
 | 10 | `blur-overlay` | Home | `blurValue`, `overlayOpacity`, `disableBarrierInteraction` |
 | 11 | `dismiss-demo` | Home | `disposeOnTap` — tap target dismisses tour |
 | 12 | `gestures-demo` | Home | `onStart`/`onComplete`, tap/double-tap/long-press, `onToolTipClick`, `onBarrierClick`, `onTargetRectUpdate` |
 | 13 | `animations-demo` | Home | `disableScaleAnimation` / `disableMovingAnimation` off, `autoPlayDelay` |
-| 14 | `avatar` | Profile | Manual `Showcase`, `targetShapeBorder`, `onTargetClick` |
-| 15 | `custom-tooltip` | Profile | `Showcase.withWidget`, `TooltipController.onPrevious` |
+| 14 | `featured-item` | Home | `.introduceMe(auto: true)`, lazy list **auto-scroll** |
+| 15 | `avatar` | Profile | Manual `Showcase`, `targetShapeBorder`, `onTargetClick` |
+| 16 | `custom-tooltip` | Profile | `Showcase.withWidget`, `TooltipController.onPrevious` |
+| 19 | `semantics-off` | Home | `enableSemantics: false` comparison step |
+| 20 | `styled-actions` | Home | Action `backgroundColor`/`textStyle`, `hideWhen`, `TooltipActionPosition.outside` |
+| 21 | `look-override` | Home | Per-step `look: ShowcaseLook.neoBrutalism` |
+| 22 | `manual-scroll-item` | Home | `enableAutoScroll: false` + manual `ScrollController` |
 
 ### Scope-level features (main.dart)
 
 | Feature | Where |
 |---------|--------|
 | `IntroduceMeScopeWidget` + `scopeName: 'main'` | `main.dart` |
+| Nested `Navigator` + `navigatorObserver` | `main.dart` (cross-screen) |
+| `routeSettleDelay` | `main.dart` (`200ms` — tune if tooltip shifts after navigation) |
 | `MemoryTourStorage` (shared `exampleTourStorage`) | `example_storage.dart` |
 | `TourAnalytics` (all hooks) | `main.dart` |
 | `onFinish` | `main.dart` |
+| `onDismiss` + SnackBar | `main.dart` (`TourDismissReason`) |
 | `floatingActionWidget` | Skip tour button overlay |
 | `scrollLoadingWidget` | Spinner while scrolling to off-screen target |
-| `IntroduceMeTheme` light / dark | `theme` + `darkTheme` + Settings theme dropdown |
+| `IntroduceMeTheme` light / dark + `look` dropdown | `main.dart` + Settings |
+| Manual scroll (`enableAutoScroll: false`) | `manual-scroll-item` + `ScrollController` |
+| `skipIfTargetNotPresent` demo | Settings `resilience-demo` tour |
+| `setEnabled(false)` demo | Settings scope toggle |
 | `IntroduceMeScope.getNamed('main')` | Settings replay & dismiss |
 | `TourBuilder` / `tour()` | Settings builder demo (`builder-demo` tour) |
 | `SharedPrefsTourStorage` | Documented in Settings (example uses `MemoryTourStorage`) |
@@ -794,7 +1045,7 @@ The example is a full **16-step onboarding tour** (`tourId: 'onboarding'`) that 
 example/lib/
 ├── main.dart              # Scope, analytics, shell, FAB, nav
 ├── example_storage.dart   # Shared MemoryTourStorage
-├── example_app_state.dart # Theme mode notifier
+├── example_app_state.dart # Theme mode + global look notifiers
 └── screens/
     ├── home_screen.dart   # Tooltip, multi, blur, gestures, scroll
     ├── profile_screen.dart# Manual Showcase + withWidget
@@ -805,7 +1056,7 @@ example/lib/
 
 1. Run the app — tour starts automatically after first frame.
 2. Step through with **Next** or use **Skip tour** (floating action).
-3. Open **Settings** during step 4–5 to see cross-screen resume.
+3. At step **4**, tap the **Settings** icon — tour pushes Settings and continues at step **5** (see [Cross-screen tours](#cross-screen-tours)).
 4. On Settings, tap **Replay onboarding tour** to restart.
 5. In **Settings**, switch theme mode to compare `IntroduceMeTheme` (glass on FAB in dark mode).
 6. In **Settings**, tap **Start builder demo tour** for `TourBuilder` / `tour()`.
@@ -823,6 +1074,7 @@ Coming from a GlobalKey-based showcase package?
 | Custom footer buttons via full custom tooltip | `tooltipActions` |
 | Multiple highlights | `groupId` + `isPrimary` |
 | Context-only controller | Named scope: `IntroduceMeScope.getNamed('main')` |
+| Cross-screen steps | `navigatorObserver` + `onTargetClick` + consistent `order`; see [Cross-screen tours](#cross-screen-tours) |
 
 Alias available: `ShowCaseWidget` → `IntroduceMeScopeWidget`.
 

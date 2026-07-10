@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'showcase_look.dart';
+
 /// Theme extension for Introduce Me defaults (dark mode aware).
 @immutable
 class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
@@ -23,6 +25,7 @@ class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
     this.enableGlassEffect = false,
     this.targetShapeBorder,
     this.overlayPadding = EdgeInsets.zero,
+    this.look,
   });
 
   final Color barrierColor;
@@ -44,6 +47,9 @@ class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
   final bool enableGlassEffect;
   final ShapeBorder? targetShapeBorder;
   final EdgeInsets overlayPadding;
+
+  /// Global default visual preset for all steps in this theme.
+  final ShowcaseLook? look;
 
   /// Reads [IntroduceMeTheme] from [context], falling back to defaults.
   static IntroduceMeTheme of(BuildContext context) {
@@ -78,6 +84,7 @@ class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
     bool? enableGlassEffect,
     ShapeBorder? targetShapeBorder,
     EdgeInsets? overlayPadding,
+    ShowcaseLook? look,
   }) {
     return IntroduceMeTheme(
       barrierColor: barrierColor ?? this.barrierColor,
@@ -100,6 +107,7 @@ class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
       enableGlassEffect: enableGlassEffect ?? this.enableGlassEffect,
       targetShapeBorder: targetShapeBorder ?? this.targetShapeBorder,
       overlayPadding: overlayPadding ?? this.overlayPadding,
+      look: look ?? this.look,
     );
   }
 
@@ -142,6 +150,7 @@ class IntroduceMeTheme extends ThemeExtension<IntroduceMeTheme> {
       enableGlassEffect: t < 0.5 ? enableGlassEffect : other.enableGlassEffect,
       targetShapeBorder: t < 0.5 ? targetShapeBorder : other.targetShapeBorder,
       overlayPadding: EdgeInsets.lerp(overlayPadding, other.overlayPadding, t)!,
+      look: t < 0.5 ? look : other.look,
     );
   }
 }

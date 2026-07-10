@@ -1,9 +1,10 @@
 /// Introduce Me — flexible, lightweight Flutter showcase and onboarding package.
-library introduceme;
+library;
 
 export 'src/analytics/tour_analytics.dart';
 export 'src/builder/tour_builder.dart';
 export 'src/core/introduce_me_theme.dart';
+export 'src/core/showcase_look.dart';
 export 'src/core/showcase_scope.dart';
 export 'src/core/showcase_step.dart';
 export 'src/core/tour_controller.dart';

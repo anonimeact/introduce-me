@@ -46,9 +46,22 @@ class TourBuilder {
         storage: _storage,
       );
 
-  Future<void> start(BuildContext context) async {
+  Future<void> start(
+    BuildContext context, {
+    String? scopeName,
+  }) async {
     final definition = build();
-    final scope = IntroduceMeScope.of(context);
+    final scope = IntroduceMeScope.maybeOf(context) ??
+        (scopeName != null ? IntroduceMeScope.getNamed(scopeName) : null) ??
+        IntroduceMeScope.getNamed('main') ??
+        IntroduceMeScope.getNamed('default');
+    assert(
+      scope != null,
+      'IntroduceMeScope not found. Wrap the app (or route) with '
+      'IntroduceMeScopeWidget, or pass scopeName to start().',
+    );
+    if (scope == null) return;
+
     if (definition.persist && definition.storage != null) {
       final completed = await definition.storage!.isTourCompleted(tourId);
       if (completed) return;
@@ -57,7 +70,11 @@ class TourBuilder {
         .map((s) => s.key)
         .whereType<GlobalKey>()
         .toList(growable: false);
-    await scope.start(tourId, keys: keys.isEmpty ? null : keys);
+    await scope.start(
+      tourId,
+      keys: keys.isEmpty ? null : keys,
+      skipPersistenceCheck: definition.persist,
+    );
   }
 }
 

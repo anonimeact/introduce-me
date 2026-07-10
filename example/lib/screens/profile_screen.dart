@@ -20,7 +20,7 @@ class ProfileScreen extends StatelessWidget {
             child: Showcase(
               tourId: 'onboarding',
               id: 'avatar',
-              order: 14,
+              order: 15,
               title: 'Your Avatar',
               description:
                   'Showcase (manual) with CircleBorder targetShapeBorder.',
@@ -43,7 +43,7 @@ class ProfileScreen extends StatelessWidget {
           Showcase.withWidget(
             tourId: 'onboarding',
             id: 'custom-tooltip',
-            order: 15,
+            order: 16,
             container: (context, controller) {
               return Material(
                 color: Colors.transparent,

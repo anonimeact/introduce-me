@@ -8,6 +8,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:example/branding.dart';
 import 'package:example/main.dart';
 
 void main() {
@@ -16,7 +17,7 @@ void main() {
 
     expect(find.byType(IntroduceMeExampleApp), findsOneWidget);
     expect(find.byType(MainShell), findsOneWidget);
-    expect(find.text('Introduce Me'), findsOneWidget);
+    expect(find.image(const AssetImage(AnonimeactBranding.logoSmall)), findsWidgets);
     expect(find.byIcon(Icons.add), findsOneWidget);
   });
 }

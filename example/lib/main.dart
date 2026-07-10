@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:introduceme/introduceme.dart';
 
+import 'branding.dart';
 import 'example_app_state.dart';
 import 'example_storage.dart';
 import 'screens/home_screen.dart';
@@ -11,6 +12,9 @@ void main() {
   runApp(const IntroduceMeExampleApp());
 }
 
+/// Root navigator key so [onDismiss] can show a SnackBar without a local context.
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+
 class IntroduceMeExampleApp extends StatelessWidget {
   const IntroduceMeExampleApp({super.key});
 
@@ -19,97 +23,154 @@ class IntroduceMeExampleApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: exampleThemeMode,
       builder: (context, themeMode, _) {
-        return MaterialApp(
-          title: 'Introduce Me Example',
-          debugShowCheckedModeBanner: false,
-          themeMode: themeMode,
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF6C63FF),
-              brightness: Brightness.light,
-            ),
-            useMaterial3: true,
-            extensions: const [
-              IntroduceMeTheme(
-                barrierColor: Color(0xB3000000),
-                tooltipBackgroundColor: Color(0xFF1E1E2E),
-                enableGlassEffect: false,
-                blurValue: 0,
-              ),
-            ],
-          ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: const Color(0xFF6C63FF),
-              brightness: Brightness.dark,
-            ),
-            useMaterial3: true,
-            extensions: const [
-              IntroduceMeTheme(
-                barrierColor: Color(0xCC000000),
-                tooltipBackgroundColor: Color(0xFF2A2A3E),
-                enableGlassEffect: true,
-                glassBlurSigma: 16,
-              ),
-            ],
-          ),
-          home: IntroduceMeScopeWidget(
-            scopeName: 'main',
-            storage: exampleTourStorage,
-            scrollLoadingWidget: const Padding(
-              padding: EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CircularProgressIndicator(),
-                  SizedBox(height: 12),
-                  Text('Scrolling to target…'),
+        return ValueListenableBuilder<ShowcaseLook?>(
+          valueListenable: exampleLook,
+          builder: (context, selectedLook, child) {
+            return MaterialApp(
+              title: 'Introduce Me Example',
+              debugShowCheckedModeBanner: false,
+              themeMode: themeMode,
+              theme: ThemeData(
+                colorScheme: ColorScheme.fromSeed(
+                  seedColor: AnonimeactBranding.primaryCyan,
+                  brightness: Brightness.light,
+                ),
+                useMaterial3: true,
+                extensions: [
+                  IntroduceMeTheme(
+                    look: selectedLook,
+                    barrierColor: const Color(0xB3000000),
+                    tooltipBackgroundColor: const Color(0xFF1E1E2E),
+                    enableGlassEffect: false,
+                    blurValue: 0,
+                  ),
                 ],
               ),
-            ),
-            floatingActionWidget: Builder(
-              builder: (context) {
-                return Material(
-                  color: Theme.of(
-                    context,
-                  ).colorScheme.surface.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(24),
-                  elevation: 4,
-                  child: TextButton.icon(
-                    onPressed: () => IntroduceMeScope.of(context).skip(),
-                    icon: const Icon(Icons.skip_next),
-                    label: const Text('Skip tour'),
+              darkTheme: ThemeData(
+                colorScheme: ColorScheme.fromSeed(
+                  seedColor: AnonimeactBranding.primaryCyan,
+                  brightness: Brightness.dark,
+                ),
+                useMaterial3: true,
+                extensions: [
+                  IntroduceMeTheme(
+                    look: selectedLook,
+                    barrierColor: const Color(0xCC000000),
+                    tooltipBackgroundColor: const Color(0xFF2A2A3E),
+                    enableGlassEffect: true,
+                    glassBlurSigma: 16,
                   ),
-                );
-              },
-            ),
-            analytics: TourAnalytics(
-              onStepShown: (tourId, stepId, _) {
-                debugPrint('📍 Step shown: $tourId/$stepId');
-              },
-              onStepSkipped: (tourId, stepId) {
-                debugPrint('⏭️ Step skipped: $tourId/$stepId');
-              },
-              onStepCompleted: (tourId, stepId, duration) {
-                debugPrint(
-                  '✓ Step done: $tourId/$stepId (${duration.inMilliseconds}ms)',
-                );
-              },
-              onTourAbandoned: (tourId, done, total) {
-                debugPrint('⚠️ Abandoned: $tourId ($done/$total)');
-              },
-              onTourFinished: (tourId, duration) {
-                debugPrint(
-                  '✅ Tour finished: $tourId in ${duration.inMilliseconds}ms',
-                );
-              },
-            ),
-            onFinish: () => debugPrint('🎉 Onboarding complete!'),
-            child: const MainShell(),
-          ),
-          routes: {
-            '/profile': (_) => const ProfileScreen(),
-            '/settings': (_) => const SettingsScreen(),
+                ],
+              ),
+              // Scope on `home` with a nested Navigator so pushed routes (e.g.
+              // Settings) stay under the same overlay host subtree.
+              home: IntroduceMeScopeWidget(
+                scopeName: 'main',
+                storage: exampleTourStorage,
+                routeSettleDelay: const Duration(milliseconds: 500),
+                onDismiss: (tourId, reason) {
+                  debugPrint('👋 Dismissed $tourId: $reason');
+                  final messenger = ScaffoldMessenger.maybeOf(
+                    navigatorKey.currentContext ?? context,
+                  );
+                  messenger?.showSnackBar(
+                    SnackBar(
+                      content: Text('Tour dismissed: ${reason.name}'),
+                      duration: const Duration(seconds: 2),
+                    ),
+                  );
+                },
+                scrollLoadingWidget: Builder(
+                  builder: (context) {
+                    final theme = Theme.of(context);
+                    return Material(
+                      color: theme.colorScheme.surface.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(16),
+                      elevation: 4,
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CircularProgressIndicator(),
+                            const SizedBox(height: 12),
+                            Text('Loading…', style: theme.textTheme.bodyMedium),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                floatingActionWidget: Builder(
+                  builder: (context) {
+                    return Material(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.surface.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(24),
+                      elevation: 4,
+                      child: TextButton.icon(
+                        onPressed: () => IntroduceMeScope.of(context).skip(),
+                        icon: const Icon(Icons.skip_next),
+                        label: const Text('Skip tour'),
+                      ),
+                    );
+                  },
+                ),
+                analytics: TourAnalytics(
+                  onStepShown: (tourId, stepId, _) {
+                    debugPrint('📍 Step shown: $tourId/$stepId');
+                    if (stepId == 'manual-scroll-item') {
+                      MainShell.scrollToManualScrollItem?.call();
+                    }
+                  },
+                  onStepSkipped: (tourId, stepId) {
+                    debugPrint('⏭️ Step skipped: $tourId/$stepId');
+                  },
+                  onStepCompleted: (tourId, stepId, duration) {
+                    debugPrint(
+                      '✓ Step done: $tourId/$stepId (${duration.inMilliseconds}ms)',
+                    );
+                  },
+                  onTourAbandoned: (tourId, done, total) {
+                    debugPrint('⚠️ Abandoned: $tourId ($done/$total)');
+                  },
+                  onTourFinished: (tourId, duration) {
+                    debugPrint(
+                      '✅ Tour finished: $tourId in ${duration.inMilliseconds}ms',
+                    );
+                  },
+                ),
+                onFinish: () => debugPrint('🎉 Onboarding complete!'),
+                child: Builder(
+                  builder: (context) {
+                    final tourObserver = IntroduceMeScope.of(
+                      context,
+                    ).navigatorObserver;
+                    return Navigator(
+                      key: navigatorKey,
+                      observers: [tourObserver],
+                      initialRoute: '/',
+                      onGenerateRoute: (settings) {
+                        switch (settings.name) {
+                          case '/settings':
+                            return MaterialPageRoute<void>(
+                              settings: settings,
+                              builder: (_) => const SettingsScreen(),
+                            );
+                          case '/':
+                          default:
+                            return MaterialPageRoute<void>(
+                              settings: settings,
+                              builder: (_) => const MainShell(),
+                            );
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            );
           },
         );
       },
@@ -120,18 +181,26 @@ class IntroduceMeExampleApp extends StatelessWidget {
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
+  /// Called from analytics when the manual-scroll step becomes active.
+  static VoidCallback? scrollToManualScrollItem;
+
   @override
   State<MainShell> createState() => _MainShellState();
 }
 
 class _MainShellState extends State<MainShell> {
-  static const _profileStepIds = {'avatar', 'custom-tooltip'};
+  static const _profileStepIds = {'avatar', 'custom-tooltip', 'nav-profile'};
+  static const _shellHomeStepIds = {'nav-home', 'fab-add', 'settings-action'};
   static const _homeStepIds = {
     'arrow-demo',
     'featured-item',
+    'manual-scroll-item',
     'multi-a',
     'side-tooltip',
     'styled-tooltip',
+    'styled-actions',
+    'look-override',
+    'semantics-off',
     'blur-overlay',
     'dismiss-demo',
     'gestures-demo',
@@ -140,10 +209,13 @@ class _MainShellState extends State<MainShell> {
 
   int _tabIndex = 0;
   TourController? _tourController;
+  final ScrollController _homeScrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    MainShell.scrollToManualScrollItem = _scrollToManualItem;
+    prepareOnboardingReplay = _prepareForOnboardingReplay;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final scope = IntroduceMeScope.of(context);
       _tourController = scope.controller;
@@ -152,9 +224,33 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
+  void _scrollToManualItem() {
+    if (!_homeScrollController.hasClients) return;
+    _homeScrollController.animateTo(
+      _homeScrollController.position.maxScrollExtent * 0.55,
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  void _prepareForOnboardingReplay() {
+    if (!mounted) return;
+    if (_tabIndex != 0) {
+      setState(() => _tabIndex = 0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_homeScrollController.hasClients) {
+        _homeScrollController.jumpTo(0);
+      }
+    });
+  }
+
   @override
   void dispose() {
+    MainShell.scrollToManualScrollItem = null;
+    prepareOnboardingReplay = null;
     _tourController?.removeListener(_syncTabWithTour);
+    _homeScrollController.dispose();
     super.dispose();
   }
 
@@ -165,7 +261,9 @@ class _MainShellState extends State<MainShell> {
 
     if (_profileStepIds.contains(stepId) && _tabIndex != 1) {
       setState(() => _tabIndex = 1);
-    } else if (_homeStepIds.contains(stepId) && _tabIndex != 0) {
+    } else if ((_homeStepIds.contains(stepId) ||
+            _shellHomeStepIds.contains(stepId)) &&
+        _tabIndex != 0) {
       setState(() => _tabIndex = 0);
     }
   }
@@ -174,7 +272,8 @@ class _MainShellState extends State<MainShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Introduce Me'),
+        title: AnonimeactBranding.logoSmallImage(height: 24),
+        centerTitle: false,
         actions: [
           Showcase.auto(
             id: 'settings-action',
@@ -197,7 +296,10 @@ class _MainShellState extends State<MainShell> {
       ),
       body: IndexedStack(
         index: _tabIndex,
-        children: const [HomeScreen(), ProfileScreen()],
+        children: [
+          HomeScreen(scrollController: _homeScrollController),
+          const ProfileScreen(),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabIndex,

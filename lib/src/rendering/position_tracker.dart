@@ -24,6 +24,10 @@ class FrameCoalescer {
         cb();
       }
     });
+    // A postFrameCallback alone doesn't request a new frame — if this is
+    // called with no frame otherwise pending (e.g. right as a route's
+    // transition finishes), it could sit queued indefinitely otherwise.
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 }
 
@@ -70,6 +74,7 @@ class PositionTracker extends ChangeNotifier {
         SchedulerBinding.instance.addPostFrameCallback((_) {
           if (!_disposed) _updateRect();
         });
+        SchedulerBinding.instance.ensureVisualUpdate();
       }
     });
   }
@@ -108,6 +113,10 @@ class PositionTracker extends ChangeNotifier {
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!_disposed) _updateRect();
     });
+    // Ensure that frame actually happens — notifyListeners()-driven callers
+    // (e.g. right after a cross-screen route settles) may call this with no
+    // frame otherwise pending.
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   @override

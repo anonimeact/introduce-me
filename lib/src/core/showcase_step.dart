@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'showcase_look.dart';
 import '../rendering/tooltip_layer.dart';
 import '../widgets/tooltip_actions.dart';
 
@@ -42,11 +43,15 @@ class ShowcaseStepConfig {
     this.textColor,
     this.tooltipBackgroundColor,
     this.tooltipBorderRadius,
+    this.tooltipBorder,
+    this.tooltipShadows,
     this.tooltipPadding,
     this.toolTipMargin,
     this.targetShapeBorder,
     this.targetBorderRadius,
     this.targetPadding = EdgeInsets.zero,
+    this.targetHighlightBorderColor,
+    this.targetHighlightBorderWidth = 0,
     this.targetTooltipGap = 12,
     this.showArrow = true,
     this.tooltipPlacement = TooltipPlacement.auto,
@@ -55,6 +60,7 @@ class ShowcaseStepConfig {
     this.blurValue = 0,
     this.glassBlurSigma = divisor,
     this.enableGlassEffect = false,
+    this.look,
     this.customTooltip,
     this.tooltipActions,
     this.tooltipActionConfig,
@@ -83,6 +89,9 @@ class ShowcaseStepConfig {
     this.autoPlayDelay,
     this.scrollAlignment = 0.5,
     this.scrollDuration = const Duration(milliseconds: 300),
+    this.enableAutoScroll,
+    this.skipIfTargetNotPresent,
+    this.enableSemantics,
   });
 
   static const double divisor = 0;
@@ -130,11 +139,15 @@ class ShowcaseStepConfig {
   /// Background color of the tooltip panel.
   final Color? tooltipBackgroundColor;
   final BorderRadius? tooltipBorderRadius;
+  final BoxBorder? tooltipBorder;
+  final List<BoxShadow>? tooltipShadows;
   final EdgeInsets? tooltipPadding;
   final EdgeInsets? toolTipMargin;
   final ShapeBorder? targetShapeBorder;
   final BorderRadius? targetBorderRadius;
   final EdgeInsets targetPadding;
+  final Color? targetHighlightBorderColor;
+  final double targetHighlightBorderWidth;
   final double targetTooltipGap;
 
   /// Whether to draw an arrow pointing at the target.
@@ -153,6 +166,10 @@ class ShowcaseStepConfig {
   final double blurValue;
   final double glassBlurSigma;
   final bool enableGlassEffect;
+
+  /// Visual preset for tooltip, buttons, and target highlight ring.
+  final ShowcaseLook? look;
+
   final Widget Function(BuildContext context, TooltipController controller)?
       customTooltip;
   final List<TooltipActionButton>? tooltipActions;
@@ -180,8 +197,23 @@ class ShowcaseStepConfig {
   final Alignment? scaleAnimationAlignment;
   final double toolTipSlideEndDistance;
   final Duration? autoPlayDelay;
+
+  /// Vertical alignment when auto-scrolling (0.0 top, 1.0 bottom).
+  ///
+  /// Only applies when [enableAutoScroll] resolves to `true` for this step;
+  /// ignored otherwise.
   final double scrollAlignment;
   final Duration scrollDuration;
+
+  /// When null, inherits scope default. When false, the tour waits for the
+  /// app to scroll the target into view manually.
+  final bool? enableAutoScroll;
+
+  /// When null, inherits scope default. When true, missing targets are skipped.
+  final bool? skipIfTargetNotPresent;
+
+  /// When null, inherits scope default. When true, screen readers announce labels.
+  final bool? enableSemantics;
 
   /// Combined hole inflate used by [TargetLayer].
   EdgeInsets get effectiveTargetPadding => EdgeInsets.only(
@@ -213,11 +245,15 @@ class ShowcaseStepConfig {
     Color? textColor,
     Color? tooltipBackgroundColor,
     BorderRadius? tooltipBorderRadius,
+    BoxBorder? tooltipBorder,
+    List<BoxShadow>? tooltipShadows,
     EdgeInsets? tooltipPadding,
     EdgeInsets? toolTipMargin,
     ShapeBorder? targetShapeBorder,
     BorderRadius? targetBorderRadius,
     EdgeInsets? targetPadding,
+    Color? targetHighlightBorderColor,
+    double? targetHighlightBorderWidth,
     double? targetTooltipGap,
     bool? showArrow,
     TooltipPlacement? tooltipPlacement,
@@ -226,6 +262,7 @@ class ShowcaseStepConfig {
     double? blurValue,
     double? glassBlurSigma,
     bool? enableGlassEffect,
+    ShowcaseLook? look,
     Widget Function(BuildContext context, TooltipController controller)?
         customTooltip,
     List<TooltipActionButton>? tooltipActions,
@@ -255,6 +292,9 @@ class ShowcaseStepConfig {
     Duration? autoPlayDelay,
     double? scrollAlignment,
     Duration? scrollDuration,
+    bool? enableAutoScroll,
+    bool? skipIfTargetNotPresent,
+    bool? enableSemantics,
   }) {
     return ShowcaseStepConfig(
       id: id ?? this.id,
@@ -276,11 +316,17 @@ class ShowcaseStepConfig {
       tooltipBackgroundColor:
           tooltipBackgroundColor ?? this.tooltipBackgroundColor,
       tooltipBorderRadius: tooltipBorderRadius ?? this.tooltipBorderRadius,
+      tooltipBorder: tooltipBorder ?? this.tooltipBorder,
+      tooltipShadows: tooltipShadows ?? this.tooltipShadows,
       tooltipPadding: tooltipPadding ?? this.tooltipPadding,
       toolTipMargin: toolTipMargin ?? this.toolTipMargin,
       targetShapeBorder: targetShapeBorder ?? this.targetShapeBorder,
       targetBorderRadius: targetBorderRadius ?? this.targetBorderRadius,
       targetPadding: targetPadding ?? this.targetPadding,
+      targetHighlightBorderColor:
+          targetHighlightBorderColor ?? this.targetHighlightBorderColor,
+      targetHighlightBorderWidth:
+          targetHighlightBorderWidth ?? this.targetHighlightBorderWidth,
       targetTooltipGap: targetTooltipGap ?? this.targetTooltipGap,
       showArrow: showArrow ?? this.showArrow,
       tooltipPlacement: tooltipPlacement ?? this.tooltipPlacement,
@@ -289,6 +335,7 @@ class ShowcaseStepConfig {
       blurValue: blurValue ?? this.blurValue,
       glassBlurSigma: glassBlurSigma ?? this.glassBlurSigma,
       enableGlassEffect: enableGlassEffect ?? this.enableGlassEffect,
+      look: look ?? this.look,
       customTooltip: customTooltip ?? this.customTooltip,
       tooltipActions: tooltipActions ?? this.tooltipActions,
       tooltipActionConfig: tooltipActionConfig ?? this.tooltipActionConfig,
@@ -325,6 +372,10 @@ class ShowcaseStepConfig {
       autoPlayDelay: autoPlayDelay ?? this.autoPlayDelay,
       scrollAlignment: scrollAlignment ?? this.scrollAlignment,
       scrollDuration: scrollDuration ?? this.scrollDuration,
+      enableAutoScroll: enableAutoScroll ?? this.enableAutoScroll,
+      skipIfTargetNotPresent:
+          skipIfTargetNotPresent ?? this.skipIfTargetNotPresent,
+      enableSemantics: enableSemantics ?? this.enableSemantics,
     );
   }
 }

@@ -69,13 +69,29 @@ class TourRegistry {
 
   ShowcaseRegistration? findById(String id) => _byId[id];
 
-  ShowcaseRegistration? findByTargetKey(GlobalKey key) =>
-      _byTargetKey[key.toString()];
+  ShowcaseRegistration? findByTargetKey(GlobalKey key) {
+    final byString = _byTargetKey[key.toString()];
+    if (byString != null) return byString;
+
+    for (final registration in _byId.values) {
+      if (identical(registration.targetKey, key) ||
+          identical(registration.globalKey, key) ||
+          registration.targetKey == key ||
+          registration.globalKey == key) {
+        return registration;
+      }
+    }
+    return null;
+  }
 
   void register(ShowcaseRegistration registration) {
     final id = registration.effectiveId;
     _byId[id] = registration;
     _byTargetKey[registration.targetKey.toString()] = registration;
+    final globalKey = registration.globalKey;
+    if (globalKey != null) {
+      _byTargetKey[globalKey.toString()] = registration;
+    }
 
     final tourId = registration.config.tourId;
     if (tourId != null) {
@@ -93,6 +109,10 @@ class TourRegistry {
     final id = registration.effectiveId;
     _byId.remove(id);
     _byTargetKey.remove(registration.targetKey.toString());
+    final globalKey = registration.globalKey;
+    if (globalKey != null) {
+      _byTargetKey.remove(globalKey.toString());
+    }
 
     final tourId = registration.config.tourId;
     if (tourId != null) {

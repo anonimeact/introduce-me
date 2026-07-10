@@ -1,14 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:introduceme/introduceme.dart';
 
+import '../branding.dart';
+
 class HomeScreen extends StatelessWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.scrollController});
+
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
+      controller: scrollController,
       padding: const EdgeInsets.all(16),
       children: [
+        _brandingHeader(context),
+        const SizedBox(height: 16),
         _sectionHeader(context, 'Tooltip basics'),
         Showcase.auto(
           id: 'arrow-demo',
@@ -72,50 +79,114 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 24),
-        _sectionHeader(context, 'Placement & animation'),
+        const SizedBox(height: 12),
+        // Semantics disabled here for contrast only — default scope value is true.
         Showcase.auto(
-          id: 'side-tooltip',
+          id: 'semantics-off',
           tourId: 'onboarding',
-          order: 8,
-          title: 'Side placement',
-          description: 'TooltipPlacement.left — horizontal tip with arrow.',
+          order: 19,
+          title: 'Semantics off',
+          description:
+              'enableSemantics: false — screen readers skip this step label. '
+              'Default is true at scope level.',
+          enableSemantics: false,
           showArrow: true,
-          tooltipPlacement: TooltipPlacement.left,
-          disableScaleAnimation: false,
-          scaleAnimationDuration: const Duration(milliseconds: 350),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.tonal(
-              onPressed: () {},
-              child: const Text('Left tooltip'),
+          child: Card(
+            child: ListTile(
+              leading: Icon(
+                Icons.accessibility_new,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+              title: const Text('Semantics comparison'),
+              subtitle: const Text('VoiceOver / TalkBack will not read this step'),
             ),
           ),
         ),
         const SizedBox(height: 12),
         Showcase.auto(
-          id: 'animations-demo',
+          id: 'styled-actions',
           tourId: 'onboarding',
-          order: 13,
-          title: 'Animations + auto-play',
+          order: 20,
+          title: 'Styled actions',
           description:
-              'Opt-in scale + moving animation. autoPlayDelay advances after '
-              '3 seconds if you wait.',
+              'Per-button backgroundColor/textStyle, hideWhen on Previous, '
+              'TooltipActionPosition.outside.',
           showArrow: true,
-          tooltipPlacement: TooltipPlacement.below,
-          disableScaleAnimation: false,
-          disableMovingAnimation: false,
-          movingAnimationDuration: const Duration(milliseconds: 500),
-          toolTipSlideEndDistance: 12,
-          autoPlayDelay: const Duration(seconds: 3),
+          tooltipActionConfig: const TooltipActionConfig(
+            position: TooltipActionPosition.outside,
+            alignment: MainAxisAlignment.spaceBetween,
+          ),
+          tooltipActions: [
+            TooltipActionButton(
+              label: 'Previous',
+              type: TooltipActionType.custom,
+              hideWhen: (c) => c.isFirst,
+            ),
+            const TooltipActionButton(
+              label: 'Skip',
+              type: TooltipActionType.skip,
+              backgroundColor: Color(0x33FFFFFF),
+            ),
+            const TooltipActionButton(
+              label: 'Next',
+              type: TooltipActionType.next,
+              filled: true,
+              backgroundColor: Color(0xFF7C4DFF),
+              textStyle: TextStyle(fontWeight: FontWeight.bold),
+            ),
+          ],
           child: Card(
             child: ListTile(
               leading: Icon(
-                Icons.animation_outlined,
+                Icons.smart_button_outlined,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: const Text('Styled action buttons'),
+              subtitle: const Text('Outside footer + hideWhen predicate'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Showcase.auto(
+          id: 'look-override',
+          tourId: 'onboarding',
+          order: 21,
+          title: 'Look override',
+          description:
+              'look: ShowcaseLook.neoBrutalism — overrides the global look '
+              'from Settings for this step only.',
+          look: ShowcaseLook.neoBrutalism,
+          showArrow: true,
+          child: Card(
+            child: ListTile(
+              leading: Icon(
+                Icons.format_paint,
                 color: Theme.of(context).colorScheme.tertiary,
               ),
-              title: const Text('Scale & motion'),
-              subtitle: const Text('Performance-safe defaults are off'),
+              title: const Text('Per-step look'),
+              subtitle: const Text('neoBrutalism wins over Settings dropdown'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+        _sectionHeader(context, 'Placement & animation'),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Showcase.auto(
+            id: 'side-tooltip',
+            tourId: 'onboarding',
+            order: 8,
+            title: 'Side placement',
+            description:
+                'TooltipPlacement.left — target on the right edge; the card '
+                'shrinks to fit the remaining space.',
+            showArrow: true,
+            tooltipPlacement: TooltipPlacement.left,
+            disableScaleAnimation: false,
+            scaleAnimationDuration: const Duration(milliseconds: 350),
+            child: FilledButton.tonal(
+              onPressed: () {},
+              child: const Text('Left tooltip'),
             ),
           ),
         ),
@@ -132,9 +203,10 @@ class HomeScreen extends StatelessWidget {
                 isPrimary: true,
                 title: 'Multi showcase',
                 description:
-                    'groupId highlights both chips. Only isPrimary shows tooltip.',
+                    'groupId highlights both chips. Only isPrimary shows '
+                    'tooltip (TooltipPlacement.above).',
                 showArrow: true,
-                tooltipPlacement: TooltipPlacement.right,
+                tooltipPlacement: TooltipPlacement.above,
                 child: Chip(
                   avatar: const Icon(Icons.flash_on, size: 18),
                   label: const Text('Primary'),
@@ -178,6 +250,7 @@ class HomeScreen extends StatelessWidget {
           overlayOpacity: 0.92,
           disableBarrierInteraction: true,
           tooltipPlacement: TooltipPlacement.below,
+          scrollAlignment: 0.2,
           child: Card(
             color: Theme.of(context).colorScheme.surfaceContainerHighest,
             child: const ListTile(
@@ -241,26 +314,72 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        Showcase.auto(
+          id: 'animations-demo',
+          tourId: 'onboarding',
+          order: 13,
+          title: 'Animations + auto-play',
+          description:
+              'Opt-in scale + moving animation. autoPlayDelay advances after '
+              '3 seconds if you wait.',
+          showArrow: true,
+          tooltipPlacement: TooltipPlacement.below,
+          disableScaleAnimation: false,
+          disableMovingAnimation: false,
+          movingAnimationDuration: const Duration(milliseconds: 500),
+          toolTipSlideEndDistance: 12,
+          autoPlayDelay: const Duration(seconds: 3),
+          child: Card(
+            child: ListTile(
+              leading: Icon(
+                Icons.animation_outlined,
+                color: Theme.of(context).colorScheme.tertiary,
+              ),
+              title: const Text('Scale & motion'),
+              subtitle: const Text('Performance-safe defaults are off'),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.star, color: Colors.amber),
+            title: const Text('Featured Item'),
+            subtitle: const Text('Scroll target — follows animations'),
+          ).introduceMe(
+            id: 'featured-item',
+            tourId: 'onboarding',
+            order: 14,
+            title: 'Lazy list target',
+            description:
+                '.introduceMe(auto: true) + Scrollable.ensureVisible. '
+                'Registered before auto-play advances here.',
+            auto: true,
+          ),
+        ),
         const SizedBox(height: 24),
         _sectionHeader(context, 'Extension & scroll'),
         ...List.generate(30, (index) {
-          if (index == 15) {
+          if (index == 12) {
             return Card(
               margin: const EdgeInsets.only(bottom: 12),
-              child:
-                  ListTile(
-                    leading: const Icon(Icons.star, color: Colors.amber),
-                    title: const Text('Featured Item'),
-                    subtitle: const Text('Hidden in list — auto-scroll demo'),
-                  ).introduceMe(
-                    id: 'featured-item',
-                    tourId: 'onboarding',
-                    order: 6,
-                    title: 'Lazy list target',
-                    description:
-                        '.introduceMe(auto: true) + Scrollable.ensureVisible.',
-                    auto: true,
-                  ),
+              child: Showcase.auto(
+                id: 'manual-scroll-item',
+                tourId: 'onboarding',
+                order: 22,
+                title: 'Manual scroll',
+                description:
+                    'enableAutoScroll: false — scroll this target into view '
+                    'yourself (see onStepShown in main.dart).',
+                enableAutoScroll: false,
+                showArrow: true,
+                child: const ListTile(
+                  leading: Icon(Icons.swipe_vertical),
+                  title: Text('Manual scroll target'),
+                  subtitle: Text('Auto-scroll disabled for this step'),
+                ),
+              ),
             );
           }
 
@@ -274,6 +393,30 @@ class HomeScreen extends StatelessWidget {
           );
         }),
       ],
+    );
+  }
+
+  Widget _brandingHeader(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Card(
+      color: isDark ? Colors.black : const Color(0xFF0A0A0A),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+        child: Column(
+          children: [
+            AnonimeactBranding.logoSmallImage(height: 36),
+            const SizedBox(height: 12),
+            Text(
+              'Introduce Me Example by anonimeact',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: AnonimeactBranding.primaryCyan.withValues(alpha: 0.9),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

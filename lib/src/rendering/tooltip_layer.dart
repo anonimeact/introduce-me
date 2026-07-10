@@ -1,7 +1,10 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../core/introduce_me_theme.dart';
+import '../core/showcase_look.dart';
 import '../core/showcase_step.dart';
+import '../widgets/showcase_config_builder.dart';
 import '../widgets/tooltip_actions.dart';
 import 'target_layer.dart';
 
@@ -37,6 +40,7 @@ class TooltipLayer extends StatelessWidget {
     required this.onTap,
     this.disableAnimation = false,
     this.animationDuration = const Duration(milliseconds: 300),
+    this.semanticsEnabled = true,
   });
 
   final ShowcaseStepConfig config;
@@ -45,6 +49,7 @@ class TooltipLayer extends StatelessWidget {
   final VoidCallback onTap;
   final bool disableAnimation;
   final Duration animationDuration;
+  final bool semanticsEnabled;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +61,41 @@ class TooltipLayer extends StatelessWidget {
 
     final placement = _resolvePlacement(screenSize, isRtl);
     final showArrow = config.showArrow && config.customTooltip == null;
-    final tooltip = _buildContent(context, theme);
+    final actionConfig =
+        config.tooltipActionConfig ?? const TooltipActionConfig();
+    final panel = _buildPanel(context, theme, actionConfig);
+    final outsideActions =
+        actionConfig.position == TooltipActionPosition.outside
+            ? _buildActions(context, actionConfig, outside: true)
+            : null;
+
+    Widget tooltip = panel;
+    if (outsideActions != null) {
+      tooltip = Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          panel,
+          const SizedBox(height: 8),
+          outsideActions,
+        ],
+      );
+    }
+
+    if (semanticsEnabled && config.customTooltip == null) {
+      final label = [config.title, config.description]
+          .whereType<String>()
+          .where((s) => s.isNotEmpty)
+          .join('. ');
+      if (label.isNotEmpty) {
+        tooltip = Semantics(
+          container: true,
+          liveRegion: true,
+          label: label,
+          child: tooltip,
+        );
+      }
+    }
 
     Widget animatedTooltip = tooltip;
     final animOff = disableAnimation || config.disableAnimation;
@@ -117,6 +156,16 @@ class TooltipLayer extends StatelessWidget {
   }
 
   TooltipPlacement _resolvePlacement(Size screenSize, bool isRtl) {
+    if (targetRect == null) return TooltipPlacement.below;
+
+    final spaceAbove = targetRect!.top;
+    final spaceBelow = screenSize.height - targetRect!.bottom;
+    final spaceLeft = targetRect!.left;
+    final spaceRight = screenSize.width - targetRect!.right;
+    // Rough minimum needed to show a default tooltip panel.
+    const minVertical = 140.0;
+    const minHorizontal = 160.0;
+
     if (config.tooltipPlacement != TooltipPlacement.auto) {
       var placement = config.tooltipPlacement;
       if (isRtl) {
@@ -126,14 +175,30 @@ class TooltipLayer extends StatelessWidget {
           placement = TooltipPlacement.left;
         }
       }
+
+      // Prefer the requested side, but flip when it clearly cannot fit.
+      switch (placement) {
+        case TooltipPlacement.below:
+          if (spaceBelow < minVertical && spaceAbove > spaceBelow) {
+            return TooltipPlacement.above;
+          }
+        case TooltipPlacement.above:
+          if (spaceAbove < minVertical && spaceBelow > spaceAbove) {
+            return TooltipPlacement.below;
+          }
+        case TooltipPlacement.left:
+          if (spaceLeft < minHorizontal && spaceRight > spaceLeft) {
+            return TooltipPlacement.right;
+          }
+        case TooltipPlacement.right:
+          if (spaceRight < minHorizontal && spaceLeft > spaceRight) {
+            return TooltipPlacement.left;
+          }
+        case TooltipPlacement.auto:
+          break;
+      }
       return placement;
     }
-    if (targetRect == null) return TooltipPlacement.below;
-
-    final spaceAbove = targetRect!.top;
-    final spaceBelow = screenSize.height - targetRect!.bottom;
-    final spaceLeft = targetRect!.left;
-    final spaceRight = screenSize.width - targetRect!.right;
 
     final best = [
       (TooltipPlacement.below, spaceBelow),
@@ -145,13 +210,24 @@ class TooltipLayer extends StatelessWidget {
     return best.first.$1;
   }
 
-  Widget _buildContent(BuildContext context, IntroduceMeTheme theme) {
+  Widget _buildPanel(
+    BuildContext context,
+    IntroduceMeTheme theme,
+    TooltipActionConfig actionConfig,
+  ) {
     if (config.customTooltip != null) {
       return config.customTooltip!(context, controller);
     }
 
     final textColor = config.textColor ?? theme.textColor ?? Colors.white;
     final textScaler = MediaQuery.textScalerOf(context);
+    final isIosLook = config.look == ShowcaseLook.ios;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final descriptionColor = isIosLook
+        ? (isDark
+            ? CupertinoColors.secondaryLabel.darkColor
+            : CupertinoColors.secondaryLabel.color)
+        : textColor.withValues(alpha: 0.7);
 
     final titleStyle = (config.titleTextStyle ??
             theme.titleTextStyle ??
@@ -163,10 +239,10 @@ class TooltipLayer extends StatelessWidget {
     final descStyle = (config.descTextStyle ??
             theme.descriptionTextStyle ??
             Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: textColor.withValues(alpha: 0.7),
+                  color: descriptionColor,
                 ))
         ?.copyWith(
-      color: config.descTextStyle?.color ?? textColor.withValues(alpha: 0.7),
+      color: config.descTextStyle?.color ?? descriptionColor,
     );
 
     final backgroundColor =
@@ -174,8 +250,6 @@ class TooltipLayer extends StatelessWidget {
     final borderRadius =
         config.tooltipBorderRadius ?? theme.tooltipBorderRadius;
     final padding = config.tooltipPadding ?? theme.tooltipPadding;
-    final actionConfig =
-        config.tooltipActionConfig ?? const TooltipActionConfig();
 
     Widget? titleWidget;
     if (config.title != null) {
@@ -217,7 +291,9 @@ class TooltipLayer extends StatelessWidget {
       }
     }
 
-    final actions = _buildActions(context, actionConfig);
+    final insideActions = actionConfig.position == TooltipActionPosition.inside
+        ? _buildActions(context, actionConfig)
+        : null;
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -227,14 +303,22 @@ class TooltipLayer extends StatelessWidget {
         if (titleWidget != null && descWidget != null)
           const SizedBox(height: 8),
         if (descWidget != null) descWidget,
-        if (actions != null) ...[
+        if (insideActions != null) ...[
           const SizedBox(height: 12),
-          actions,
+          insideActions,
         ],
       ],
     );
 
     final child = Padding(padding: padding, child: content);
+
+    final defaultShadow = [
+      BoxShadow(
+        color: Colors.black.withValues(alpha: 0.2),
+        blurRadius: 16,
+        offset: const Offset(0, 4),
+      ),
+    ];
 
     if (config.enableGlassEffect) {
       return GlassTooltipBackground(
@@ -243,6 +327,7 @@ class TooltipLayer extends StatelessWidget {
             ? config.glassBlurSigma
             : theme.glassBlurSigma,
         backgroundColor: backgroundColor,
+        border: config.tooltipBorder,
         child: child,
       );
     }
@@ -251,36 +336,38 @@ class TooltipLayer extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor,
         borderRadius: borderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.2),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        border: config.tooltipBorder,
+        boxShadow: config.tooltipShadows ?? defaultShadow,
       ),
       child: child,
     );
   }
 
   Widget? _buildActions(
-      BuildContext context, TooltipActionConfig actionConfig) {
-    final buttons = config.tooltipActions ??
-        [
-          const TooltipActionButton(
-            label: 'Skip',
-            type: TooltipActionType.skip,
-          ),
-          TooltipActionButton(
-            label: controller.isLast
-                ? MaterialLocalizations.of(context).okButtonLabel
-                : MaterialLocalizations.of(context).continueButtonLabel,
-            type: TooltipActionType.next,
-            filled: true,
-          ),
-        ];
+    BuildContext context,
+    TooltipActionConfig actionConfig, {
+    bool outside = false,
+  }) {
+    final buttons = (config.tooltipActions ??
+            [
+              const TooltipActionButton(
+                label: 'Skip',
+                type: TooltipActionType.skip,
+              ),
+              TooltipActionButton(
+                label: controller.isLast
+                    ? MaterialLocalizations.of(context).okButtonLabel
+                    : MaterialLocalizations.of(context).continueButtonLabel,
+                type: TooltipActionType.next,
+                filled: true,
+              ),
+            ])
+        .where((b) => b.hideWhen?.call(controller) != true)
+        .toList(growable: false);
 
     if (buttons.isEmpty) return null;
+
+    final lookStyle = ResolvedActionStyle.fromLook(context, config.look);
 
     final children = <Widget>[];
     for (var i = 0; i < buttons.length; i++) {
@@ -291,7 +378,7 @@ class TooltipLayer extends StatelessWidget {
               : SizedBox(height: actionConfig.gap),
         );
       }
-      children.add(_actionButton(buttons[i]));
+      children.add(_actionButton(context, buttons[i], lookStyle));
     }
 
     if (actionConfig.axis == Axis.vertical) {
@@ -309,7 +396,11 @@ class TooltipLayer extends StatelessWidget {
     );
   }
 
-  Widget _actionButton(TooltipActionButton action) {
+  Widget _actionButton(
+    BuildContext context,
+    TooltipActionButton action,
+    ResolvedActionStyle? lookStyle,
+  ) {
     void handle() {
       action.onTap?.call();
       switch (action.type) {
@@ -324,10 +415,35 @@ class TooltipLayer extends StatelessWidget {
       }
     }
 
+    final shape = action.borderRadius != null
+        ? RoundedRectangleBorder(borderRadius: action.borderRadius!)
+        : lookStyle?.shape;
+
     if (action.filled) {
-      return FilledButton(onPressed: handle, child: Text(action.label));
+      return FilledButton(
+        onPressed: handle,
+        style: FilledButton.styleFrom(
+          backgroundColor:
+              action.backgroundColor ?? lookStyle?.filledBackground,
+          foregroundColor: action.textColor ?? lookStyle?.filledForeground,
+          textStyle: action.textStyle,
+          padding: action.padding,
+          shape: shape,
+        ),
+        child: Text(action.label),
+      );
     }
-    return TextButton(onPressed: handle, child: Text(action.label));
+
+    return TextButton(
+      onPressed: handle,
+      style: TextButton.styleFrom(
+        foregroundColor: action.textColor ?? lookStyle?.textForeground,
+        textStyle: action.textStyle,
+        padding: action.padding,
+        shape: shape,
+      ),
+      child: Text(action.label),
+    );
   }
 
   Widget _positionTooltip({
@@ -340,12 +456,40 @@ class TooltipLayer extends StatelessWidget {
   }) {
     final margin = config.toolTipMargin ?? theme.toolTipMargin;
     final gap = config.targetTooltipGap;
-    final maxWidth = screenSize.width - margin.horizontal;
+    final arrowPad = showArrow ? _TooltipWithArrow._arrowShort : 0.0;
+    final fullMaxWidth =
+        (screenSize.width - margin.horizontal).clamp(0.0, double.infinity);
     final backgroundColor =
         config.tooltipBackgroundColor ?? theme.tooltipBackgroundColor;
     final target = targetRect!;
-    final estimatedWidth = maxWidth.clamp(200.0, maxWidth);
     final estimatedHeight = 120.0;
+
+    // Side tooltips must fit in the remaining horizontal space beside the target.
+    final spaceLeft =
+        (target.left - gap - margin.left - arrowPad).clamp(0.0, fullMaxWidth);
+    final spaceRight =
+        (screenSize.width - target.right - gap - margin.right - arrowPad)
+            .clamp(0.0, fullMaxWidth);
+
+    final bool isSide = placement == TooltipPlacement.left ||
+        placement == TooltipPlacement.right;
+
+    final double tooltipWidth;
+    switch (placement) {
+      case TooltipPlacement.left:
+        // Use remaining space; keep a small readable minimum when possible.
+        tooltipWidth =
+            spaceLeft > 0 ? spaceLeft : fullMaxWidth.clamp(0.0, 280.0);
+      case TooltipPlacement.right:
+        tooltipWidth =
+            spaceRight > 0 ? spaceRight : fullMaxWidth.clamp(0.0, 280.0);
+      case TooltipPlacement.above:
+      case TooltipPlacement.below:
+      case TooltipPlacement.auto:
+        tooltipWidth = fullMaxWidth < 200
+            ? fullMaxWidth
+            : fullMaxWidth.clamp(200.0, fullMaxWidth);
+    }
 
     double? top;
     double? bottom;
@@ -354,72 +498,81 @@ class TooltipLayer extends StatelessWidget {
 
     switch (placement) {
       case TooltipPlacement.below:
-        top = target.bottom + gap;
-        left = (target.center.dx - estimatedWidth / 2).clamp(
+        top = (target.bottom + gap).clamp(
+          margin.top,
+          screenSize.height - estimatedHeight - margin.bottom,
+        );
+        left = (target.center.dx - tooltipWidth / 2).clamp(
           margin.left,
-          screenSize.width - estimatedWidth - margin.right,
+          screenSize.width - tooltipWidth - margin.right,
         );
       case TooltipPlacement.above:
-        bottom = screenSize.height - target.top + gap;
-        left = (target.center.dx - estimatedWidth / 2).clamp(
+        bottom = (screenSize.height - target.top + gap).clamp(
+          margin.bottom,
+          screenSize.height - estimatedHeight - margin.top,
+        );
+        left = (target.center.dx - tooltipWidth / 2).clamp(
           margin.left,
-          screenSize.width - estimatedWidth - margin.right,
+          screenSize.width - tooltipWidth - margin.right,
         );
       case TooltipPlacement.left:
-        right = screenSize.width - target.left + gap;
+        // Place the fixed-width tooltip immediately left of the target.
+        left = (target.left - gap - arrowPad - tooltipWidth)
+            .clamp(margin.left, screenSize.width - margin.right);
         top = (target.center.dy - estimatedHeight / 2).clamp(
           margin.top,
           screenSize.height - estimatedHeight - margin.bottom,
         );
       case TooltipPlacement.right:
-        left = target.right + gap;
+        left = (target.right + gap)
+            .clamp(margin.left, screenSize.width - tooltipWidth - margin.right);
         top = (target.center.dy - estimatedHeight / 2).clamp(
           margin.top,
           screenSize.height - estimatedHeight - margin.bottom,
         );
       case TooltipPlacement.auto:
-        top = target.bottom + gap;
-        left = (target.center.dx - estimatedWidth / 2).clamp(
+        top = (target.bottom + gap).clamp(
+          margin.top,
+          screenSize.height - estimatedHeight - margin.bottom,
+        );
+        left = (target.center.dx - tooltipWidth / 2).clamp(
           margin.left,
-          screenSize.width - estimatedWidth - margin.right,
+          screenSize.width - tooltipWidth - margin.right,
         );
     }
 
     if (isRtl &&
         (placement == TooltipPlacement.above ||
-            placement == TooltipPlacement.below) &&
-        left != null) {
-      right = screenSize.width - left - estimatedWidth;
+            placement == TooltipPlacement.below)) {
+      right = screenSize.width - left - tooltipWidth;
       left = null;
     }
 
     final tooltipLeft = left ??
-        (right != null
-            ? screenSize.width - right - estimatedWidth
-            : margin.left);
+        (right != null ? screenSize.width - right - tooltipWidth : margin.left);
 
     return Positioned(
       top: top,
       bottom: bottom,
       left: left,
       right: right,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: placement == TooltipPlacement.left ||
-                  placement == TooltipPlacement.right
-              ? (estimatedWidth * 0.85).clamp(160.0, maxWidth)
-              : maxWidth,
-        ),
-        child: GestureDetector(
-          onTap: onTap,
-          behavior: HitTestBehavior.deferToChild,
-          child: _TooltipWithArrow(
-            tooltip: tooltip,
-            placement: placement,
-            showArrow: showArrow,
-            arrowColor: backgroundColor,
-            targetCenter: target.center,
-            tooltipOrigin: Offset(tooltipLeft, top ?? 0),
+      child: SizedBox(
+        width: isSide ? tooltipWidth : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: isSide ? tooltipWidth : fullMaxWidth,
+          ),
+          child: GestureDetector(
+            onTap: onTap,
+            behavior: HitTestBehavior.deferToChild,
+            child: _TooltipWithArrow(
+              tooltip: tooltip,
+              placement: placement,
+              showArrow: showArrow,
+              arrowColor: backgroundColor,
+              targetCenter: target.center,
+              tooltipOrigin: Offset(tooltipLeft, top ?? 0),
+            ),
           ),
         ),
       ),

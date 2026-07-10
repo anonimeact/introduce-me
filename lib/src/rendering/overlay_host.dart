@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/introduce_me_theme.dart';
 import '../core/showcase_step.dart';
@@ -70,6 +71,12 @@ class _OverlayHostState extends State<OverlayHost> {
       if (!mounted) return;
       _syncOverlay();
     });
+    // A ChangeNotifier's notifyListeners() does not itself request a new
+    // frame the way setState() does — if nothing else is currently driving
+    // frames (e.g. a route's push/pop transition just finished), the
+    // callback above could sit queued indefinitely. Explicitly ensure a
+    // frame is scheduled so it actually runs.
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   void _syncOverlay() {
@@ -111,6 +118,10 @@ class _OverlayHostState extends State<OverlayHost> {
       _coalescedDirty = false;
       if (mounted) setState(() {});
     });
+    // See _onTourChanged — this can fire from within another frame's own
+    // postFrameCallback phase (e.g. a PositionTracker rect update), when no
+    // new frame is otherwise scheduled to flush the callback above.
+    SchedulerBinding.instance.ensureVisualUpdate();
   }
 
   List<Rect> get _targetRects => _trackers
@@ -126,6 +137,9 @@ class _OverlayHostState extends State<OverlayHost> {
 
     return OverlayPortal(
       controller: widget.overlayController,
+      // Root overlay keeps the tour above routes pushed via Navigator
+      // (e.g. Settings) while the scope lives on the home route.
+      overlayLocation: OverlayChildLocation.rootOverlay,
       overlayChildBuilder: (context) {
         final waiting = widget.controller.isWaiting;
         final active = widget.controller.isActive;
@@ -150,25 +164,39 @@ class _OverlayHostState extends State<OverlayHost> {
 
         final stackChildren = <Widget>[
           if (stepConfig != null)
-            TargetLayer(
-              targetRects: rects,
-              barrierColor: barrierColor,
-              targetPadding: stepConfig.effectiveTargetPadding,
-              targetShapeBorder: stepConfig.targetShapeBorder,
-              targetBorderRadius: stepConfig.targetBorderRadius,
-              blurValue: stepConfig.cappedBlurValue,
-              disableBarrierInteraction: stepConfig.disableBarrierInteraction,
-              onBarrierTap: widget.controller.handleBarrierTap,
+            // Isolate barrier blur so BackdropFilter cannot affect tooltip.
+            ClipRect(
+              child: TargetLayer(
+                targetRects: rects,
+                barrierColor: barrierColor,
+                targetPadding: stepConfig.effectiveTargetPadding,
+                targetShapeBorder: stepConfig.targetShapeBorder,
+                targetBorderRadius: stepConfig.targetBorderRadius,
+                targetHighlightBorderColor:
+                    stepConfig.targetHighlightBorderColor,
+                targetHighlightBorderWidth:
+                    stepConfig.targetHighlightBorderWidth,
+                blurValue: stepConfig.cappedBlurValue,
+                disableBarrierInteraction: stepConfig.disableBarrierInteraction,
+                onBarrierTap: widget.controller.handleBarrierTap,
+              ),
             ),
           ..._buildTargetHitAreas(stepConfig),
           if (waiting && loading != null)
-            Center(child: loading)
+            Center(
+              child: Material(
+                type: MaterialType.transparency,
+                child: loading,
+              ),
+            )
           else if (stepConfig != null && primaryRect != null)
             TooltipLayer(
               config: stepConfig,
               targetRect: primaryRect,
               disableAnimation: stepConfig.disableAnimation,
               animationDuration: stepConfig.animationDuration,
+              semanticsEnabled: stepConfig.enableSemantics ??
+                  widget.controller.enableSemantics,
               onTap: widget.controller.handleTooltipTap,
               controller: TooltipController(
                 stepIndex: widget.controller.currentIndex,
@@ -239,20 +267,46 @@ class _OverlayHostState extends State<OverlayHost> {
       widgets.add(
         Positioned.fromRect(
           rect: rect,
-          child: GestureDetector(
-            onTap: isPrimary ? widget.controller.handleTargetTap : null,
-            onDoubleTap: config.onTargetDoubleTap == null
-                ? null
-                : widget.controller.handleTargetDoubleTap,
-            onLongPress: config.onTargetLongPress == null
-                ? null
-                : widget.controller.handleTargetLongPress,
-            behavior: HitTestBehavior.translucent,
-            child: const SizedBox.expand(),
+          child: _wrapHitAreaSemantics(
+            config: config,
+            isPrimary: isPrimary,
+            child: GestureDetector(
+              onTap: isPrimary ? widget.controller.handleTargetTap : null,
+              onDoubleTap: config.onTargetDoubleTap == null
+                  ? null
+                  : widget.controller.handleTargetDoubleTap,
+              onLongPress: config.onTargetLongPress == null
+                  ? null
+                  : widget.controller.handleTargetLongPress,
+              behavior: HitTestBehavior.translucent,
+              child: const SizedBox.expand(),
+            ),
           ),
         ),
       );
     }
     return widgets;
+  }
+
+  Widget _wrapHitAreaSemantics({
+    required ShowcaseStepConfig config,
+    required bool isPrimary,
+    required Widget child,
+  }) {
+    final enabled = config.enableSemantics ?? widget.controller.enableSemantics;
+    if (!enabled) return child;
+
+    final label = [config.title, config.description]
+        .whereType<String>()
+        .where((s) => s.isNotEmpty)
+        .join('. ');
+    if (label.isEmpty) return child;
+
+    return Semantics(
+      label: label,
+      button: true,
+      onTap: isPrimary ? widget.controller.handleTargetTap : null,
+      child: child,
+    );
   }
 }
