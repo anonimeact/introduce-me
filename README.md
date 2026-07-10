@@ -15,7 +15,7 @@
 
 <p align="center">
   <img
-    src="doc/assets/example_introduce_me.gif"
+    src="https://raw.githubusercontent.com/anonimeact/introduce-me/main/doc/assets/example_introduce_me.gif"
     alt="Introduce Me example app demo"
     width="300"
   />
